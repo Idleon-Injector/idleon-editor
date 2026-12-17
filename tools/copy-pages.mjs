@@ -1,0 +1,41 @@
+// Copies the Idleon Injector's pages into public/ui, with every file they need, so a page is built and fixed once.
+//   node tools/copy-pages.mjs <injector folder> [commit, default origin/master]
+// A file in public/ui that starts with "// Phone version" is ours: it stands in for the injector's file of the same
+// name and is never overwritten. It can still use the injector's one by importing it as "Name.injector.js".
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, posix } from "node:path";
+import { pages } from "../public/pages.js";
+
+const [injector, ref = "origin/master"] = process.argv.slice(2);
+const OUT = join(import.meta.dirname, "../public/ui");
+const git = (...args) => execFileSync("git", ["-C", injector, ...args], { maxBuffer: 1e8 }).toString();
+const commit = git("rev-parse", ref).trim();
+const isOurs = (file) => existsSync(file) && readFileSync(file, "utf8").startsWith("// Phone version");
+
+for (const name of readdirSync(OUT, { recursive: true })) {
+    const file = join(OUT, name);
+    if (name.endsWith(".js") && !isOurs(file)) rmSync(file);
+}
+const seen = new Set();
+const copied = [];
+function take(path) {
+    if (seen.has(path)) return;
+    seen.add(path);
+    const file = join(OUT, path);
+    let text;
+    if (isOurs(file)) text = readFileSync(file, "utf8");
+    else {
+        text = git("show", `${commit}:src/ui/${path.replace(".injector.js", ".js")}`);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, text);
+        copied.push(path);
+    }
+    for (const [, from] of text.matchAll(/(?:from|import)\s+"(\.[^"]+)"/g)) {
+        const next = posix.join(posix.dirname(path), from);
+        if (!next.startsWith("..")) take(next);
+    }
+}
+for (const page of pages) take(page.file.replace("./ui/", ""));
+writeFileSync(join(OUT, "COPIED.md"), `Copied from the Idleon Injector, commit ${commit}. Don't edit these here:\n\n${copied.sort().map((path) => `- ${path}`).join("\n")}\n`);
+console.log(`${copied.length} files copied, ${seen.size - copied.length} of our own used.`);

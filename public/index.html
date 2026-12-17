@@ -2,50 +2,24 @@
 <html lang="en">
     <head>
         <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="robots" content="noindex" />
-        <title>Test page</title>
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+        />
+        <meta name="color-scheme" content="dark" />
+        <meta name="theme-color" content="#08070e" />
+        <title>Idleon Editor</title>
+        <link rel="icon" href="icon.svg" type="image/svg+xml" />
+        <link rel="preload" href="fonts/fira-sans-600-latin.woff2" as="font" type="font/woff2" crossorigin />
         <link rel="stylesheet" href="style.css" />
-        <script type="module" src="page.js"></script>
+        <script type="module" src="app.js"></script>
     </head>
     <body>
-        <main>
-            <h1>Test page</h1>
-            <p>Only works with the SchiKrom test account.</p>
-
-            <section id="login" hidden>
-                <button id="google">Log in with Google</button>
-                <div id="code-step" hidden>
-                    <p>1. Copy this code:</p>
-                    <p id="code"></p>
-                    <button id="copy">Copy code</button>
-                    <p>2. Enter it on Google's page, then come back here.</p>
-                    <a id="open" target="_blank" rel="noopener noreferrer">Open Google's page</a>
-                    <p>Waiting for Google…</p>
-                </div>
-            </section>
-
-            <section id="account" hidden>
-                <dl>
-                    <dt>Characters</dt>
-                    <dd id="names"></dd>
-                    <dt>Storage coins</dt>
-                    <dd id="coins"></dd>
-                    <dt>Last saved</dt>
-                    <dd id="saved"></dd>
-                </dl>
-                <p>Close Idleon on every device first.</p>
-                <form id="form">
-                    <label for="new-coins">New storage coins</label>
-                    <input id="new-coins" type="number" inputmode="numeric" min="0" max="1000000000000" step="1" required />
-                    <button id="save">Save</button>
-                </form>
-                <button id="refresh" class="quiet">Read again</button>
-                <button id="backup" class="quiet">Download backup</button>
-                <button id="log-out" class="quiet">Log out</button>
-            </section>
-
-            <p id="message" role="status"></p>
+        <main id="main" tabindex="-1">
+            <div id="screen"></div>
+            <div id="pages"></div>
         </main>
+        <footer id="dock" class="dock" hidden></footer>
+        <noscript>Turn on JavaScript to use the editor.</noscript>
     </body>
 </html>
