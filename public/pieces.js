@@ -1,5 +1,5 @@
 // The pieces every page is made of: the row, the tools, the tabs, the switch. The bar under the thumb is in dock.js.
-import { base, copyChanges, everyoneOf, isChanged, lineOf, now, putBack, set, takeBack } from "./store.js";
+import { base, copyChanges, everyoneOf, isChanged, lineOf, now, putBack, set, takeBack, whenChanged, capture } from "./store.js";
 import { formatNumber } from "./ui/utils/numberFormat.js";
 
 export function h(tag, props, ...children) {
@@ -12,8 +12,24 @@ export function h(tag, props, ...children) {
         else if (key in el && !key.startsWith("aria")) el[key] = value;
         else el.setAttribute(key, value);
     }
-    el.append(...children.flat(Infinity).filter((child) => child !== undefined && child !== null && child !== false));
+    el.append(...shown(children));
     return el;
+}
+const shown = (children) =>
+    [children].flat(Infinity).filter((child) => child !== undefined && child !== null && child !== false).map((child) => (typeof child === "function" ? live(child) : child));
+/* A part that follows the page's values (points left): drawn again whenever the page redraws. */
+function live(draw) {
+    const slot = document.createElement("span");
+    slot.style.display = "contents";
+    // What it draws can follow the page too (points left): those parts redraw with it, until it draws them again.
+    const update = () => {
+        const [nodes, updates] = capture(() => shown(draw()));
+        slot.replaceChildren(...nodes);
+        updates.forEach((each) => each());
+    };
+    update();
+    whenChanged(update);
+    return slot;
 }
 
 /* The injector's drawings: lines and dots, round ends. */
@@ -41,7 +57,9 @@ export function icon(name, cls = "") {
 /** A number as a row shows it: in full while it fits, then the game's short way ("12.3M"). Nothing set is a dash. */
 export const number = (value) => {
     if (value === null || value === undefined || Number.isNaN(value)) return "\u2013";
-    return Math.abs(value) < 1e7 ? value.toLocaleString("en-US", { maximumFractionDigits: 2 }) : formatNumber(value);
+    // Past a thousand the parts of one say nothing (1,999,120, not 1,999,120.17).
+    if (Math.abs(value) >= 1e7) return formatNumber(value);
+    return value.toLocaleString("en-US", { maximumFractionDigits: Math.abs(value) < 1000 ? 2 : 0 });
 };
 export const plural = (count, one, many = `${one}s`) => `${number(count)} ${count === 1 ? one : many}`;
 

@@ -92,6 +92,17 @@ export const pageId = (entry, who = state.who) => (entry.who ? `${entry.id}#${wh
 
 /** A part of a page says how it redraws. Called by the parts while their page is built. */
 export const whenChanged = (update) => mounting?.updates.push(update);
+/** Runs `make` while its parts say how they redraw; gives what it made and those. */
+export function capture(make) {
+    const outer = mounting;
+    const own = { updates: [], loads: [], buttons: [] };
+    mounting = own;
+    try {
+        return [make(), own.updates];
+    } finally {
+        mounting = outer;
+    }
+}
 export const joinLoad = (load) => mounting?.loads.push(load);
 export const joinButton = (button) => mounting?.buttons.push(button);
 export const addLine = (node, line) => {

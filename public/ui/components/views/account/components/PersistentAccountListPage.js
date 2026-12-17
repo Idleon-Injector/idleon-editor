@@ -4,9 +4,10 @@ import { empty, h } from "../../../../../pieces.js";
 import { whenChanged } from "../../../../../store.js";
 import { toNodes } from "../accountShared.js";
 
-export const PersistentAccountListPage = ({ state, body, total = null, topNotices = null, subNav = null, toolbar = null }) => {
+// A system's parts (Cooking's Tables, Meals...) are the editor's own nav on the page top, so the page's isn't shown.
+export const PersistentAccountListPage = ({ state, body, total = null, topNotices = null, toolbar = null }) => {
     const wrong = empty("");
-    const top = [total, topNotices, subNav, toolbar].flatMap(toNodes).filter(Boolean);
+    const top = [total, topNotices, toolbar].flatMap(toNodes).filter(Boolean);
     const rest = h("div", {}, top.length ? h("div.page__top", {}, top) : null, toNodes(body));
     whenChanged(() => {
         wrong.textContent = state.error.val ?? "";
