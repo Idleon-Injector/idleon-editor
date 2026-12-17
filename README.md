@@ -4,7 +4,19 @@ Edit your Legends of Idleon save from your phone. Not made by or connected to th
 
 Everything runs in your browser: your login and your save go between your phone and the game's own servers, and are never sent to us.
 
-**Status:** being built. `public/` holds a bare test page that only works with a test account.
+**Status:** being built. It only opens a test account for now, and the first page is Stamps.
 
 - Run it: `npx wrangler dev`
 - Test it: `node --test`
+
+## How it fits together
+
+The pages are the Idleon Injector's own, so a page is built and fixed once. `public/ui` holds copies of them; the files there that start with `// Phone version` are ours and stand in for the injector's file of the same name.
+
+- `public/pages.js`: the pages the editor opens.
+- `public/draft.js`: the changes that aren't saved yet, and the save's own format.
+- `public/store.js`: runs the pages, and knows what each of their lines was and is.
+- `public/idleon.js`: login, reading and saving.
+- `public/app.js`, `dock.js`, `pieces.js`: the screens, the bar under the thumb, and what they are made of.
+
+Add a page: put it in `pages.js`, then `node tools/copy-pages.mjs <injector folder>`. What it reads has to be known in `draft.js` (the save) and `ui/services/api.js` (the game's own lists, from `tools/game-names.mjs`).

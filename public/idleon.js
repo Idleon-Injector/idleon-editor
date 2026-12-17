@@ -12,12 +12,16 @@ const LOGIN_KEY = "login";
 // last cloud save, so a week wins even after a lost connection.
 const TIMER_RAISE = 604800;
 
+const fail = (message, code) => Object.assign(new Error(message), { code });
+// A key that isn't a plain word needs backticks in a list of keys.
+const fieldPath = (key) => (/^[A-Za-z_]\w*$/.test(key) ? key : `\`${key}\``);
+
 const request = async (url, options) => {
     let response;
     try {
         response = await fetch(url, { cache: "no-store", ...options });
     } catch {
-        throw new Error("No connection. Try again.");
+        throw fail("No connection. Try again.", "offline");
     }
     return { ok: response.ok, status: response.status, body: await response.json().catch(() => null) };
 };
@@ -39,7 +43,7 @@ export const logOut = () => {
 const getLogin = async () => {
     if (idToken && Date.now() < idToken.endsAt) return idToken;
     const refreshToken = localStorage.getItem(LOGIN_KEY);
-    if (!refreshToken) throw new Error("You're logged out. Log in again.");
+    if (!refreshToken) throw fail("You're logged out. Log in again.", "login");
     const { ok, status, body } = await postForm(`https://securetoken.googleapis.com/v1/token?key=${API_KEY}`, {
         grant_type: "refresh_token",
         refresh_token: refreshToken,
@@ -47,7 +51,7 @@ const getLogin = async () => {
     if (!ok) {
         if (status === 400) {
             logOut();
-            throw new Error("Your login ran out. Log in again.");
+            throw fail("Your login ran out. Log in again.", "login");
         }
         throw new Error("Couldn't reach the login server. Try again.");
     }
@@ -128,50 +132,65 @@ export const readSave = async () => {
     ]);
     if (save.status === 404) throw new Error("This account has no save. Use the same login as in the game.");
     if (!names.ok || !save.ok) throw new Error("Couldn't read your save. Try again.");
-    return { names: Object.values(names.body ?? {}), fields: save.body.fields, savedAt: save.body.updateTime };
+    return { uid, names: Object.values(names.body ?? {}), fields: save.body.fields, savedAt: save.body.updateTime };
 };
 
-const readNumber = (field) => Number(field.integerValue ?? field.doubleValue);
+const readNumber = (field) => Number(field?.integerValue ?? field?.doubleValue);
 export const numberIn = (save, key) => readNumber(save.fields[key]);
 
-// Firestore keeps whole numbers and decimals apart; a key stays the kind the game wrote.
-const numberLike = (old, value) =>
-    "integerValue" in old && Number.isSafeInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
+// Purchases, server counts and the game's own bookkeeping: never written, whatever a page asks for.
+const NEVER = /^(bun_|ban_|bon_|bin_|ServerGems|BundlesReceived|CSver|DoOnceREAL|CharSAVED_|TimeAway|PTimeAway_)/;
 
-/** Writes `numbers` ({ key: number }) over `save`, all at once, and returns the save read back from the server. */
-export const writeNumbers = async (save, numbers) => {
-    const fields = {};
-    for (const [key, value] of Object.entries(numbers)) {
-        if (!(key in save.fields)) throw new Error("Your save doesn't have this value. Not saved.");
-        if (!Number.isFinite(value)) throw new Error("That isn't a number. Not saved.");
-        fields[key] = numberLike(save.fields[key], value);
+// The server gives a map's fields back in its own order.
+const inOrder = (value) =>
+    Array.isArray(value)
+        ? value.map(inOrder)
+        : value && typeof value === "object"
+          ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, inOrder(value[key])]))
+          : value;
+const isSame = (a, b) => JSON.stringify(inOrder(a)) === JSON.stringify(inOrder(b));
+
+/**
+ * Writes `changed` ({ key: raw value }) over `save`, all at once, and returns the save read back from the server.
+ * An error's `code` says what is known: "changed" and "refused", nothing was saved; "unsure", the answer got lost.
+ */
+export const writeFields = async (save, changed) => {
+    for (const key of Object.keys(changed)) {
+        if (NEVER.test(key) || key === "CloudsaveTimer" || !(key in save.fields))
+            throw fail(`The editor never changes ${key}. Nothing was saved.`, "refused");
     }
     const timer = Math.round(numberIn(save, "CloudsaveTimer")) + TIMER_RAISE;
-    fields.CloudsaveTimer = numberLike(save.fields.CloudsaveTimer, timer);
+    if (!Number.isSafeInteger(timer)) throw fail("This save has no save number. Nothing was saved.", "refused");
+    const fields = {
+        ...changed,
+        CloudsaveTimer:
+            "integerValue" in save.fields.CloudsaveTimer ? { integerValue: String(timer) } : { doubleValue: timer },
+    };
 
     const { value, uid } = await getLogin();
     // Only these keys, and only if nothing was saved since `save` was read.
-    const query = new URLSearchParams(Object.keys(fields).map((key) => ["updateMask.fieldPaths", key]));
+    const query = new URLSearchParams(Object.keys(fields).map((key) => ["updateMask.fieldPaths", fieldPath(key)]));
     query.append("currentDocument.updateTime", save.savedAt);
-    const { ok } = await request(`${DOCS}/_data/${uid}?${query}`, {
-        method: "PATCH",
-        headers: { authorization: `Bearer ${value}`, "content-type": "application/json" },
-        body: JSON.stringify({ fields }),
-    });
-    const after = await readSave();
+    let ok;
+    let after;
+    try {
+        ({ ok } = await request(`${DOCS}/_data/${uid}?${query}`, {
+            method: "PATCH",
+            headers: { authorization: `Bearer ${value}`, "content-type": "application/json" },
+            body: JSON.stringify({ fields }),
+        }));
+        after = await readSave();
+    } catch {
+        throw fail("The connection dropped while saving. Try again to check.", "unsure");
+    }
     if (!ok) {
         // The server also refuses a number that isn't higher than its own, with the same answer as a missing
         // permission, so only the save itself tells an outdated write from a real refusal.
-        throw new Error(
-            after.savedAt === save.savedAt
-                ? "The game's server refused the save. Nothing was changed."
-                : "Your save changed in the meantime. Close the game, read it again, then save. Nothing was changed."
-        );
+        if (after.savedAt === save.savedAt)
+            throw fail("The game's server refused the save. Nothing was changed.", "refused");
+        throw fail("Your save changed in the meantime.", "changed");
     }
-    for (const key of Object.keys(fields)) {
-        if (numberIn(after, key) !== readNumber(fields[key])) {
-            throw new Error("The game saved over your change. Close the game, then try again.");
-        }
-    }
+    for (const key of Object.keys(fields))
+        if (!isSame(after.fields[key], fields[key])) throw fail("The game saved over your changes.", "changed");
     return after;
 };

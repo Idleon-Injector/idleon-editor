@@ -4,5 +4,6 @@
     "assets": { "directory": "./public/" },
     "routes": [{ "pattern": "idleon-editor.com", "custom_domain": true }],
     // Also keeps the test address, which previews of branches use.
-    "workers_dev": true
+    "workers_dev": true,
+    "previews": {}
 }
