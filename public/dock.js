@@ -1,7 +1,8 @@
 // The bar under the thumb. It holds the way around (Home, Search, Save) and grows a number editor over it when a row
 // is pressed, so a list stays quiet and still and every control sits in one place.
-import { changedLines, copyChanges, isChanged, lineOf, loosePaths, now, putBack, set, takeBack } from "./store.js";
-import { h, icon, number, plural, read, rowTargets } from "./pieces.js";
+import { changedLines, changedOthers, copyChanges, isChanged, lineOf, loosePaths, now, putBack, set, takeBack } from "./store.js";
+import { bulkFor, h, icon, number, plural, read, rowTargets, sheet } from "./pieces.js";
+import { formatNumber, formattedStep, parseNumber } from "./ui/utils/numberFormat.js";
 
 const dock = document.getElementById("dock");
 const main = document.getElementById("main");
@@ -30,7 +31,7 @@ const nav = h("div.dock__line", {}, home, find, save);
 const actions = h("div.dock__line", { hidden: true });
 
 function updateSave() {
-    const count = changedLines().length + loosePaths().length;
+    const count = changedLines().length + changedOthers().length + loosePaths().length;
     save.textContent = count ? `Save ${plural(count, "change")}` : "No changes";
     save.classList.toggle("btn--main", count > 0);
 }
@@ -112,12 +113,22 @@ const field = h("input.field__input", {
     inputmode: "numeric",
     enterkeyhint: "next",
     autocomplete: "off",
-    maxlength: 9,
 });
 const cap = h("span.field__cap");
 const maxButton = h("button.tool.tool--max", { type: "button", onclick: () => apply(target.cap) }, "Max");
 const lower = stepButton("minus", -1);
 const raise = stepButton("plus", 1);
+/* A big number is typed the game's way: the digits, then one press for the thousands behind them. */
+const SUFFIXES = ["K", "M", "B", "T", "Q", "QQ"];
+const suffixes = h(
+    "div.editor__suffixes",
+    { role: "group", "aria-label": "Times" },
+    SUFFIXES.map((suffix) =>
+        h("button.tool", { type: "button", onclick: () => ((field.value = `${parseFloat(field.value) || 1}${suffix}`), typed()) }, suffix),
+    ),
+);
+/* A pick's steps, in place of the number. */
+const choices = h("div.editor__steps", { role: "radiogroup" });
 const closeNumber = h("button.round", { type: "button", "aria-label": "Close" }, icon("chevron"));
 closeNumber.addEventListener("click", () => closeEditor());
 /* What else the row holds: its switches and buttons. */
@@ -126,19 +137,25 @@ const editor = h(
     "section.editor",
     { hidden: true, "aria-label": "Change the number" },
     h("div.editor__head", {}, h("div.editor__names", {}, title, note), undo, closeNumber),
-    h("div.dock__line", {}, h("div.field", {}, lower, h("label.field__well", {}, field, cap), raise), maxButton),
+    h("div.dock__line.editor__number", {}, h("div.field", {}, lower, h("label.field__well", {}, field, cap), raise), maxButton),
+    suffixes,
+    choices,
     extras,
 );
 const heldLines = () => [...target.keys, ...(target.extras ?? []).map(lineOf).filter(Boolean)];
 
+const least = () => Math.max(...target.keys.map((key) => key.min?.() ?? 0));
+const mostOf = (line) => line.cap() ?? Infinity;
+
 /* While a typed number is on its way to the rows, the field keeps what was typed. */
 let onItsWay = 0;
 async function apply(to) {
-    const { keys, bulk } = target;
+    const { keys } = target;
+    const bulk = bulkFor(target);
     onItsWay += 1;
     const refused = await set(keys, to, bulk);
     onItsWay -= 1;
-    if (target?.keys !== keys) return;
+    if (target?.keys[0] !== keys[0]) return;
     updateEditor();
     if (refused) say(refused);
 }
@@ -148,8 +165,13 @@ function stepButton(name, by) {
     let timer;
     let ran = 0;
     const step = (size) => {
-        const top = target.cap ?? 999999999;
-        apply((line) => Math.max(0, Math.min(top, now(line) + by * size)));
+        const low = least();
+        apply((line) => {
+            const held = now(line) ?? 0;
+            const one = line.big ? formattedStep(held) : 1;
+            // A number the save holds past its max only comes down.
+            return Math.max(low, Math.min(Math.max(mostOf(line), held), held + by * size * one));
+        });
     };
     const stop = () => clearTimeout(timer);
     const button = h(
@@ -177,8 +199,17 @@ function stepButton(name, by) {
     return button;
 }
 
-/** Under the name: the row's second name, or why a change was refused. */
-export function tell(wrong) {
+/**
+ * Why a change was refused, under the name in the bar (or the row's second name again). `from` is what was pressed, when
+ * the bar holds something else: then it is said in that row.
+ */
+export function tell(wrong, from) {
+    const row = from?.closest?.(".row, .tray");
+    if (row && !(target && row === rowOf(opener))) {
+        row.querySelector(".row__wrong")?.remove();
+        if (wrong) row.append(h("p.row__wrong", { role: "status" }, wrong));
+        return;
+    }
     if (!target) return;
     note.textContent = wrong || target.sub;
     note.classList.toggle("is-wrong", Boolean(wrong));
@@ -191,7 +222,7 @@ function say(wrong) {
 const size = () => (field.style.width = `${Math.max(2, (field.value || field.placeholder).length) + 0.4}ch`);
 function showNumber() {
     const look = read(target.keys);
-    field.value = look.same ? String(look.value) : "";
+    field.value = !look.same || look.value === null ? "" : Math.abs(look.value) < 1e15 ? String(look.value) : formatNumber(look.value);
     field.placeholder = look.same ? "" : look.now;
     size();
 }
@@ -200,18 +231,26 @@ field.addEventListener("focus", () => {
     before = copyChanges(target.keys);
     field.select();
 });
-field.addEventListener("input", () => {
-    field.value = field.value.replace(/\D/g, "");
+field.addEventListener("input", typed);
+function typed() {
+    const [{ big, float }] = target.keys;
+    const low = least();
+    let text = field.value.replace(",", ".");
+    text = text.replace(big ? /[^\d.kmbtqe+-]/gi : float ? /[^\d.-]/g : low < 0 ? /[^\d-]/g : /\D/g, "");
+    field.value = big ? text.toUpperCase() : text.slice(0, 16);
     size();
-    if (!field.value) return say();
-    const value = Number(field.value);
-    if (target.cap && value > target.cap) {
-        say(`Max is ${number(target.cap)}`);
+    if (!text || text === "-" || text === ".") return say();
+    const value = parseNumber(field.value);
+    if (value === null) return say("That isn't a number.");
+    if (value < low) return say(`Lowest is ${number(low)}`);
+    const most = Math.max(...target.keys.map(mostOf));
+    if (value > most) {
+        say(`Max is ${number(most)}`);
         return putBack(before);
     }
     say();
-    apply(value);
-});
+    apply((line) => Math.min(big || float ? value : Math.round(value), mostOf(line)));
+}
 field.addEventListener("blur", () => {
     if (!target) return;
     say();
@@ -220,8 +259,8 @@ field.addEventListener("blur", () => {
 field.addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
-    const rows = [...main.querySelectorAll("button.row__main")].filter(
-        (row) => row.offsetParent && rowTargets.has(row),
+    const rows = [...main.querySelectorAll("button.row__main, button.cell")].filter(
+        (row) => row.offsetParent && rowTargets.get(row)?.kind === "number",
     );
     const next = rows[rows.indexOf(opener) + 1];
     if (!next) return field.blur();
@@ -237,12 +276,20 @@ export function edit(to, from) {
     opener = from;
     target = to;
     rowOf(from).classList.add("is-open");
+    const isPick = to.keys[0].kind === "pick";
+    if (isPick && (to.keys[0].search || to.keys[0].steps().length > 8)) return openSheet(to);
     title.textContent = to.title;
     cap.textContent = to.cap ? `/ ${number(to.cap)}` : "";
     maxButton.hidden = !to.cap;
+    editor.classList.toggle("is-pick", isPick);
+    const [{ big, float }] = to.keys;
+    suffixes.hidden = isPick || !big;
+    choices.hidden = !isPick;
+    field.inputMode = big || float ? "decimal" : "numeric";
     editor.hidden = false;
     say();
-    showNumber();
+    if (isPick) showSteps();
+    else showNumber();
     extras.replaceChildren(...(to.extras ?? []));
     extras.hidden = !to.extras?.length;
     updateEditor();
@@ -252,6 +299,30 @@ export function edit(to, from) {
     }
     watchBack(closeEditor);
     keepInSight();
+}
+function showSteps() {
+    const [line] = target.keys;
+    const look = read(target.keys);
+    choices.replaceChildren(
+        ...line.steps().filter((step) => !step.hidden).map((step) =>
+            h(
+                `button.tool.step.step--${step.tone ?? "none"}`,
+                { type: "button", role: "radio", "aria-checked": String(look.same && look.value === step.value), onclick: () => apply(step.value) },
+                step.label,
+            ),
+        ),
+    );
+}
+/* Too many to pick from in the bar. */
+function openSheet(to) {
+    const [line] = to.keys;
+    const pick = async (value) => tell(await set(to.keys, value, bulkFor(to)), line.node);
+    closeEditor();
+    sheet(
+        to.title,
+        line.steps().map((step) => ({ ...step, picked: now(line) === step.value, pick: () => pick(step.value) })),
+        { search: true },
+    );
 }
 export function closeEditor() {
     if (editor.hidden) return;
@@ -264,10 +335,11 @@ export function closeEditor() {
 function updateEditor() {
     if (!target) return;
     undo.disabled = !heldLines().some(isChanged);
-    lower.disabled = target.keys.every((key) => now(key) <= 0);
-    raise.disabled = Boolean(target.cap) && target.keys.every((key) => now(key) >= target.cap);
+    if (target.keys[0].kind === "pick") return showSteps();
+    lower.disabled = target.keys.every((key) => now(key) <= least());
+    raise.disabled = target.keys.every((key) => now(key) >= mostOf(key));
     maxButton.disabled = raise.disabled;
-    const typing = onItsWay > 0 || (document.activeElement === field && Number(field.value) === now(target.keys[0]));
+    const typing = onItsWay > 0 || (document.activeElement === field && parseNumber(field.value) === now(target.keys[0]));
     if (!typing && !field.classList.contains("is-wrong")) showNumber();
 }
 function keepInSight() {
@@ -282,7 +354,7 @@ function keepInSight() {
 
 /* While a number is typed, a press on a row or on the editor's buttons keeps the keyboard up. */
 document.addEventListener("mousedown", (event) => {
-    if (document.activeElement === field && event.target.closest("button.row__main, .editor button:not(.round)"))
+    if (document.activeElement === field && event.target.closest("button.row__main, button.cell, .editor button:not(.round)"))
         event.preventDefault();
 });
 document.addEventListener("keydown", (event) => {

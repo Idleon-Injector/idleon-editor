@@ -1,19 +1,23 @@
 // Phone version: a row's on/off, with the word for what it is.
 import { tell } from "../../../../../dock.js";
 import { h } from "../../../../../pieces.js";
-import { addLine, set, whenChanged } from "../../../../../store.js";
+import { addLine, everyoneOf, set, whenChanged } from "../../../../../store.js";
 import { resolveValue } from "../accountShared.js";
+import { rowWords } from "./AccountRow.js";
 
-export const StateSwitch = ({ checked, words, name, onFlip }) => {
-    const [on, off] = words;
+export const StateSwitch = ({ checked, words = ["On", "Off"], name, onFlip, disabled = false, buttonProps = {} }) => {
+    // Words can be a function for more than two states (Owned, Locked, nothing yet): the line goes by the first.
+    const [on, off] = typeof words === "function" ? ["On", "Off"] : words;
     const input = h("input.switch", { type: "checkbox", role: "switch", "aria-label": resolveValue(name) });
-    const el = h("label.toggle", {}, h("span", {}, on), input);
+    const word = h("span");
+    const el = h("label.toggle", {}, word, input);
+    const own = () => line.row ?? (rowWords(el).title ? { title: () => rowWords(el).title, sub: () => rowWords(el).sub } : null);
     const line = addLine(el, {
         kind: "switch",
         words: [on, off || `Not ${on.toLowerCase()}`],
         // On the list of changes it goes by its row's words.
-        title: () => line.row?.title() ?? resolveValue(name),
-        sub: () => line.row?.sub() ?? "",
+        title: () => own()?.title() || resolveValue(name) || "",
+        sub: () => own()?.sub() ?? "",
         now: () => Boolean(resolveValue(checked)),
         cap: () => null,
         write: async (next) => {
@@ -21,7 +25,16 @@ export const StateSwitch = ({ checked, words, name, onFlip }) => {
             if (done?.error) throw done.error;
         },
     });
-    input.addEventListener("change", async () => tell(await set([line], input.checked)));
-    whenChanged(() => (input.checked = line.now()));
+    input.addEventListener("change", async () => {
+        const refused = await set(everyoneOf(line), input.checked);
+        input.checked = line.now();
+        tell(refused, el);
+    });
+    whenChanged(() => {
+        input.checked = line.now();
+        word.textContent = typeof words === "function" ? resolveValue(words) : on;
+        input.disabled = Boolean(resolveValue(disabled));
+        el.hidden = Boolean(resolveValue(buttonProps.hidden));
+    });
     return el;
 };

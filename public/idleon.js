@@ -126,13 +126,31 @@ export const checkGoogleLogin = async ({ deviceCode, endsAt }) => {
 /** The account's save as the server holds it: character names, raw fields, and when it was last saved. */
 export const readSave = async () => {
     const { value, uid } = await getLogin();
-    const [names, save] = await Promise.all([
+    const [names, save, companions] = await Promise.all([
         request(`https://idlemmo.firebaseio.com/_uid/${uid}.json?auth=${value}`),
         request(`${DOCS}/_data/${uid}`, { headers: { authorization: `Bearer ${value}` } }),
+        // Only for the highest levels some pets raise: without them those are a bit lower, nothing else.
+        request(`https://idlemmo.firebaseio.com/_comp/${uid}.json?auth=${value}`).catch(() => ({ ok: false })),
     ]);
     if (save.status === 404) throw new Error("This account has no save. Use the same login as in the game.");
     if (!names.ok || !save.ok) throw new Error("Couldn't read your save. Try again.");
-    return { uid, names: Object.values(names.body ?? {}), fields: save.body.fields, savedAt: save.body.updateTime };
+    return {
+        uid,
+        names: Object.values(names.body ?? {}),
+        fields: save.body.fields,
+        savedAt: save.body.updateTime,
+        pets: companions.ok ? petsOf(companions.body) : {},
+    };
+};
+
+/* The server's pet list: "number,…,level" for each pet the account has. */
+const petsOf = (body) => {
+    const pets = {};
+    for (const entry of Array.isArray(body?.l) ? body.l : []) {
+        const [id, , , , level] = String(entry).split(",").map(Number);
+        if (Number.isInteger(id)) pets[id] = Math.max(pets[id] ?? 0, level || 0);
+    }
+    return pets;
 };
 
 const readNumber = (field) => Number(field?.integerValue ?? field?.doubleValue);

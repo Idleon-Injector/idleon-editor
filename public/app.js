@@ -3,31 +3,39 @@ import { download, keepBackup, readBackups } from "./backups.js";
 import { button, closeEditor, closeSearch, edit, go, setDock, updateDock } from "./dock.js";
 import { checkGoogleLogin, isLoggedIn, logOut, numberIn, readSave, startGoogleLogin, writeFields } from "./idleon.js";
 import { pages } from "./pages.js";
-import { codeMark, empty, h, icon, lineTarget, mark, number, plural, read, rowTargets, valueRow } from "./pieces.js";
+import { names, readValue } from "./draft.js";
+import { codeMark, empty, h, icon, lineTarget, mark, number, opener, plural, read, rowTargets, sheet, valueRow, wordFor } from "./pieces.js";
 import {
-    allLines,
     bulkOf,
     changed,
     changedLines,
+    changedOthers,
     copyChanges,
+    countFor,
     countOn,
     dropPaths,
     fieldsToWrite,
     hasChanges,
     isChanged,
     keep,
+    lineOf,
     loosePaths,
-    mountAll,
+    mountedPages,
+    mountOne,
     onChange,
-    openLines,
+    openPage,
     openSave,
     openSaved,
+    pageId,
     putBack,
+    readAgain,
     save,
     showPage,
     state,
     takeBack,
 } from "./store.js";
+import { rowWords } from "./ui/components/views/account/components/AccountRow.js";
+import { normalCase } from "./ui/components/views/account/accountShared.js";
 import { searchHits } from "./ui/menu/pageSearch.js";
 
 const main = document.getElementById("main");
@@ -42,7 +50,7 @@ onChange(() => {
     update();
     updateDock();
 });
-const countAll = () => changedLines().length + loosePaths().length;
+const countAll = () => changedLines().length + changedOthers().length + loosePaths().length;
 
 /* ---------- Shared screen parts ---------- */
 /* A screen with one thing to say: the mark in the open space, the words and buttons down at the thumb. */
@@ -71,31 +79,95 @@ function pageTop(page) {
     );
 }
 
+/* The parts of one system (Cooking: Tables, Meals, ...), side by side. */
+function partsOf(page) {
+    const parts = pages.filter((other) => other.name === page.name && other.where === page.where);
+    if (parts.length < 2) return undefined;
+    return h(
+        "nav.partsof",
+        { "aria-label": page.name },
+        parts.map((part) =>
+            h(
+                "button",
+                { type: "button", "aria-current": part === page ? "page" : undefined, onclick: () => part !== page && location.replace(`#/${part.route}`) },
+                part.part,
+            ),
+        ),
+    );
+}
+
+/* ---------- Whose values a page shows ---------- */
+let classNames = [];
+const jobOf = (name) => {
+    const job = normalCase(String(classNames[Number(readValue(`PlayerDATABASE.h[${name}].h.CharacterClass`))] ?? "").replace(/_/g, " "));
+    const level = readValue(`PlayerDATABASE.h[${name}].h.Lv0`)?.[0];
+    return [job.length > 1 && job, level && `level ${level}`].filter(Boolean).join(", ");
+};
+function whoBar(page) {
+    const everyone = () => state.everyone;
+    const goTo = (who, all) => {
+        Object.assign(state, { who, everyone: all });
+        keep();
+        render();
+    };
+    const pick = () =>
+        sheet(
+            "Character",
+            names().map((name, who) => ({
+                label: name,
+                note: jobOf(name),
+                side: countFor(page, who) ? `${number(countFor(page, who))} changed` : "",
+                picked: !everyone() && state.who === who,
+                pick: () => goTo(who, false),
+            })),
+        );
+    const picker = opener(pick);
+    if (everyone()) picker.say("All characters", "A change goes to all of them");
+    else picker.say(names()[state.who], jobOf(names()[state.who]));
+    const all = h(
+        "button.who__all",
+        { type: "button", "aria-pressed": String(everyone()), onclick: () => goTo(state.who, !everyone()) },
+        `All ${names().length}`,
+    );
+    return h("div.panel.who", {}, picker.el, names().length > 1 && all);
+}
+
 /* ---------- Search ---------- */
-const fits = (line, text) => `${line.title()} ${line.sub()}`.toLowerCase().includes(text);
-const rowLines = (lines) => lines.filter((line) => line.kind === "number");
+/** A page's rows with their words. */
+const rowsOf = (page) =>
+    [...page.el.querySelectorAll(".row")].map((node) => {
+        const line = lineOf(node);
+        const { title, sub } = line ? { title: line.title(), sub: line.sub() } : rowWords(node);
+        return { node, title, sub, page: page.entry };
+    });
+const fits = ({ title, sub }, text) => `${title} ${sub}`.toLowerCase().includes(text);
 
 /* On the open page: its rows that don't match step aside, and its tools act on the ones left. */
 function here(text) {
-    const lines = rowLines(openLines());
-    const hits = lines.filter((line) => fits(line, text));
-    searchHits.val = text ? new Set(hits.map((line) => line.node)) : null;
-    lines.forEach((line) => (line.node.hidden = Boolean(text) && !hits.includes(line)));
+    const page = openPage();
+    if (!page) return;
+    const rows = rowsOf(page);
+    const hits = rows.filter((row) => fits(row, text)).map((row) => row.node);
+    searchHits.val = text ? new Set(hits) : null;
+    rows.forEach(({ node }) => node.classList.toggle("is-out", Boolean(text) && !hits.includes(node)));
+    page.el.classList.toggle("is-searched", Boolean(text));
     changed();
 }
-/* Everywhere: pages first, then the rows of each page. It covers the page while there are words in the field. */
+/* Everywhere: pages first, then the rows of each page. It covers the page while there are words in the field. Pages not
+   opened yet are read one after another, and what they hold joins as it comes. */
 let finds;
 let pending;
 let asked = "";
 async function everywhere(text) {
     asked = text;
-    if (text) await mountAll();
-    if (asked !== text) return;
+    main.classList.toggle("is-searching", Boolean(text));
     finds?.remove();
     finds = undefined;
-    main.classList.toggle("is-searching", Boolean(text));
     if (!text) return;
     closeEditor();
+    finds = h("div.finds");
+    main.append(finds);
+    scrollTo(0, 0);
     const line = (name, sub, route, then) => {
         const press = () => {
             pending = then;
@@ -105,36 +177,43 @@ async function everywhere(text) {
         };
         return h("button.entry", { type: "button", onclick: press }, h("span.entry__name", {}, name), h("small", {}, sub));
     };
-    const groups = [
-        [
-            "Pages",
-            pages
-                .filter((page) => `${page.name} ${page.where}`.toLowerCase().includes(text))
-                .map((page) => line(page.name, page.where, page.route)),
-        ],
-        ...pages.map((page) => [
-            page.name,
-            rowLines(allLines())
-                .filter((each) => each.page === page.id && fits(each, text))
-                .map((each) => line(each.title(), each.sub(), page.route, each)),
-        ]),
-    ].filter(([, lines]) => lines.length);
-    finds = h(
-        "div.finds",
-        {},
-        groups.map(([name, lines]) =>
-            h("section.panel", {}, h("h2.band", {}, name, h("small", {}, number(lines.length))), lines.slice(0, 12)),
-        ),
-        !groups.length && empty(NO_MATCH),
-    );
-    main.append(finds);
-    scrollTo(0, 0);
+    const show = (isDone) => {
+        const ready = new Map(mountedPages().map((page) => [page.id, page]));
+        const groups = [
+            ["Pages", pages.filter((page) => `${nameOf(page)} ${page.where}`.toLowerCase().includes(text)).map((page) => line(nameOf(page), page.where, page.route))],
+            ...pages.map((page) => [
+                nameOf(page),
+                (ready.has(pageId(page)) ? rowsOf(ready.get(pageId(page))) : [])
+                    .filter((row) => row.title && fits(row, text))
+                    .map((row) => line(row.title, row.sub, page.route, `${row.title}|${row.sub}`)),
+            ]),
+        ].filter(([, lines]) => lines.length);
+        finds.replaceChildren(
+            ...groups.map(([name, lines]) =>
+                h("section.panel", {}, h("h2.band", {}, name, h("small", {}, number(lines.length))), lines.slice(0, 12)),
+            ),
+            ...(isDone ? (groups.length ? [] : [empty(NO_MATCH)]) : [h("p.empty", { role: "status" }, "Searching")]),
+        );
+    };
+    show(false);
+    let shownAt = Date.now();
+    for (const page of pages) {
+        await mountOne(page);
+        if (asked !== text) return;
+        if (Date.now() - shownAt < 250) continue;
+        show(false);
+        shownAt = Date.now();
+    }
+    show(true);
 }
+const nameOf = (page) => (page.part ? `${page.name}: ${page.part}` : page.name);
 /* A row opened from the search: bring it up and hand it to the number editor. */
-function showFound(line) {
-    line.node.closest(".rows")?.openTab?.();
-    line.node.scrollIntoView({ block: "center" });
-    const press = line.node.querySelector("button.row__main");
+function showFound(words) {
+    const found = rowsOf(openPage()).find((row) => `${row.title}|${row.sub}` === words);
+    if (!found) return;
+    found.node.closest(".panel .rows")?.openTab?.();
+    found.node.scrollIntoView({ block: "center" });
+    const press = found.node.querySelector("button.row__main");
     if (press) edit(rowTargets.get(press), press);
 }
 
@@ -160,13 +239,14 @@ function homeScreen() {
         rail.style.setProperty("--i", at);
         rail.classList.toggle("is-first", at === 0);
         lines.clear();
+        const systems = pages.filter(
+            (page, i) => page.where === state.world && pages.findIndex((other) => other.name === page.name && other.where === page.where) === i,
+        );
         list.replaceChildren(
             h("h2", {}, state.world),
-            ...pages
-                .filter((page) => page.where === state.world)
-                .map((page) => {
+            ...systems.map((page) => {
                     const count = h("small");
-                    lines.set(page.id, count);
+                    lines.set(page, count);
                     return h(
                         "button.entry",
                         { type: "button", onclick: () => go(page.route) },
@@ -178,12 +258,12 @@ function homeScreen() {
         update();
     }
     update = () => {
-        for (const [id, el] of lines) {
-            const count = countOn(id);
+        for (const [page, el] of lines) {
+            const count = pages.filter((other) => other.name === page.name && other.where === page.where).reduce((sum, part) => sum + countOn(part), 0);
             el.textContent = count ? `${number(count)} changed` : "";
         }
         WORLDS.forEach((where, i) =>
-            codes[i].classList.toggle("has-changes", pages.some((page) => page.where === where && countOn(page.id))),
+            codes[i].classList.toggle("has-changes", pages.some((page) => page.where === where && countOn(page))),
         );
     };
     const leave = () => {
@@ -244,16 +324,28 @@ async function backupsScreen(isHere) {
 
 /* ---------- A page ---------- */
 async function pageScreen(page, isHere) {
-    const shown = await showPage(page.id);
+    const shown = await showPage(page);
     if (!isHere()) return;
-    screen.append(pageTop(page));
+    screen.append(pageTop(page), ...[partsOf(page), page.who && whoBar(page)].filter(Boolean));
     if (shown.error) return setDock({ everywhere });
-    setDock({ here, everywhere, label: page.name });
+    setDock({ here, everywhere, label: page.part ?? page.name });
     const found = pending;
     if (found) return () => showFound(found);
 }
 
 /* ---------- The list of changes ---------- */
+/* A line away from its page says whose it is. */
+const listTarget = (line, short = false) => {
+    const target = lineTarget(line);
+    const [id, who] = line.page.split("#");
+    if (!pages.find((page) => page.id === id)?.who) return target;
+    const whose = names()[Number(who)];
+    return Object.defineProperties(target, {
+        keys: { get: () => [line] },
+        title: { get: () => (short ? whose : line.title()) },
+        sub: { get: () => [!short && whose, line.sub()].filter(Boolean).join(", ") },
+    });
+};
 /* One press that set many is one line. It opens in place to change single ones, and goes or comes back as a whole. */
 function bulkRow(bulk, lines) {
     const held = () => lines.filter(isChanged);
@@ -264,7 +356,7 @@ function bulkRow(bulk, lines) {
     const toggle = () => {
         closeEditor();
         if (!rows.length) {
-            rows = lines.map((line) => valueRow(lineTarget(line), { edit, list: true }));
+            rows = lines.map((line) => valueRow(listTarget(line, Boolean(bulk.title)), { edit, list: true }));
             inner.append(...rows.map((row) => row.el));
         }
         inner.hidden = !inner.hidden;
@@ -286,13 +378,13 @@ function bulkRow(bulk, lines) {
         const gone = !mine.length;
         if (!gone) last = copyChanges(lines);
         const count = mine.length || lines.length;
-        name.textContent = `${number(count)} ${count === 1 ? bulk.one : bulk.many}`;
+        name.textContent = `${bulk.title ? `${bulk.title}, ` : ""}${number(count)} ${count === 1 ? bulk.one : bulk.many}`;
         row.classList.toggle("is-gone", gone);
         value.replaceChildren();
         value.classList.toggle("is-changed", !gone);
         if (!gone) {
             const look = read(mine);
-            if (mine[0].kind === "switch") value.append(h("b", {}, mine[0].words[look.value ? 0 : 1]));
+            if (mine[0].kind !== "number") value.append(h("b", {}, look.same ? wordFor(mine[0], look.value) : look.now));
             else if (look.same) value.append(icon("arrow"), h("b", {}, look.now));
             else if (look.each) value.append(h("b", {}, plus(look.each)), h("span.cap", {}, "each"));
             else value.append(h("span.span", {}, look.now));
@@ -305,15 +397,38 @@ function bulkRow(bulk, lines) {
     refresh();
     return { el: h("div.bulk", {}, row, inner), update: refresh };
 }
+/* What a page's button changed that isn't a number, a switch or a pick of a row. */
+function otherRow(other) {
+    const act = h("button.row__act.row__act--remove", { type: "button", "aria-label": `Remove ${other.title}` }, icon("close"));
+    const who = other.page.split("#")[1];
+    const el = h(
+        "div.row",
+        {},
+        h(
+            "div.row__main",
+            {},
+            h("span.row__names", {}, h("span.row__title", {}, other.title), h("span.row__sub", {}, who ? names()[Number(who)] : "")),
+            h("span.row__value.is-changed", {}, h("b", {}, other.sub)),
+        ),
+        act,
+    );
+    act.addEventListener("click", async () => {
+        await dropPaths(other.paths);
+        el.remove();
+    });
+    return { el, update() {} };
+}
 const plus = (step) => `${step > 0 ? "+" : "−"}${number(Math.abs(step))}`;
 
 const back = () => (history.length > 1 ? history.back() : go(""));
-function changesScreen() {
+async function changesScreen(isHere) {
+    await readAgain();
+    if (!isHere()) return;
     const groups = pages
         .map((page) => {
             const bulks = new Map();
             const rows = [];
-            for (const line of changedLines().filter((each) => each.page === page.id)) {
+            for (const line of changedLines().filter((each) => each.page.split("#")[0] === page.id)) {
                 const bulk = bulkOf(line);
                 if (!bulk) rows.push(line);
                 else if (bulks.has(bulk.id)) bulks.get(bulk.id).lines.push(line);
@@ -325,7 +440,10 @@ function changesScreen() {
                 count: h("small"),
                 rows: [
                     ...[...bulks.values()].map(({ bulk, lines }) => bulkRow(bulk, lines)),
-                    ...rows.map((line) => valueRow(lineTarget(line), { edit, list: true })),
+                    ...rows.map((line) => valueRow(listTarget(line), { edit, list: true })),
+                    ...changedOthers()
+                        .filter((other) => other.page.split("#")[0] === page.id)
+                        .map(otherRow),
                 ],
             };
         })
@@ -342,14 +460,14 @@ function changesScreen() {
         next.disabled = !count;
         for (const group of groups) {
             group.rows.forEach((row) => row.update());
-            group.count.textContent = number(countOn(group.page.id));
+            group.count.textContent = number(countOn(group.page));
         }
     };
     const panels = groups.map((group) =>
         h(
             "section.panel",
             {},
-            h("h2.band", {}, group.page.name, group.count),
+            h("h2.band", {}, nameOf(group.page), group.count),
             h("div.rows", {}, group.rows.map((row) => row.el)),
         ),
     );
@@ -615,7 +733,10 @@ async function openAccount() {
         if (!isTestAccount(newest.names)) {
             logOut();
             loginWords = "This test version only opens the SchiKrom account.";
-        } else await openSave(newest);
+        } else {
+            classNames = (await import("./game/ClassNames.js")).default;
+            await openSave(newest);
+        }
     } catch (error) {
         console.error(error);
         if (error.code === "login") loginWords = error.message;
@@ -665,7 +786,7 @@ async function render() {
     const screens = { changes: changesScreen, save: saveScreen, login: loginScreen, backups: backupsScreen };
     const after = await (page ? pageScreen(page, isHere) : (screens[route] ?? homeScreen)(isHere));
     if (!isHere()) return;
-    document.title = page ? `${page.name} - Idleon Editor` : "Idleon Editor";
+    document.title = page ? `${nameOf(page)} - Idleon Editor` : "Idleon Editor";
     scrollTo(0, pending || ["changes", "save"].includes(route) ? 0 : (spots[route] ?? 0));
     if (typeof after === "function") after();
     pending = undefined;

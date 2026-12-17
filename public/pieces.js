@@ -1,5 +1,6 @@
 // The pieces every page is made of: the row, the tools, the tabs, the switch. The bar under the thumb is in dock.js.
-import { base, copyChanges, isChanged, lineOf, now, putBack, set, takeBack } from "./store.js";
+import { base, copyChanges, everyoneOf, isChanged, lineOf, now, putBack, set, takeBack } from "./store.js";
+import { formatNumber } from "./ui/utils/numberFormat.js";
 
 export function h(tag, props, ...children) {
     const [name, ...classes] = tag.split(".");
@@ -37,7 +38,11 @@ export function icon(name, cls = "") {
     return box;
 }
 
-export const number = (value) => value.toLocaleString("en-US");
+/** A number as a row shows it: in full while it fits, then the game's short way ("12.3M"). Nothing set is a dash. */
+export const number = (value) => {
+    if (value === null || value === undefined || Number.isNaN(value)) return "\u2013";
+    return Math.abs(value) < 1e7 ? value.toLocaleString("en-US", { maximumFractionDigits: 2 }) : formatNumber(value);
+};
 export const plural = (count, one, many = `${one}s`) => `${number(count)} ${count === 1 ? one : many}`;
 
 /**
@@ -57,8 +62,11 @@ export function mark(look) {
 
 /** A page's line as a row shows it; its words are read each time, as a page may change them. */
 export const lineTarget = (line) => ({
-    keys: [line],
-    onOff: line.kind === "switch",
+    line,
+    get keys() {
+        return everyoneOf(line);
+    },
+    kind: line.kind,
     words: line.words,
     extras: line.extras ?? [],
     get title() {
@@ -72,13 +80,24 @@ export const lineTarget = (line) => ({
     },
 });
 
+/** What a value is called: a number, a switch's word, a step's label. */
+export const wordFor = (line, value) => {
+    if (line.kind === "switch") return line.words[value ? 0 : 1];
+    if (line.kind === "pick") return line.steps().find((step) => step.value === value)?.label ?? "\u2013";
+    return number(value);
+};
 /** What a row (one value) or a bulk edit (many) holds now, and what it held before. */
 export function read(keys) {
     const values = keys.map(now);
-    const steps = new Set(keys.map((key) => Number(now(key)) - Number(base(key))));
+    const isNumber = keys[0]?.kind === "number";
+    const steps = new Set(isNumber ? keys.map((key) => now(key) - base(key)) : [undefined]);
     const span = (list) => {
+        if (!isNumber) {
+            const all = [...new Set(list.map((value, i) => wordFor(keys[i], value)))];
+            return all.length === 1 ? all[0] : "Mixed";
+        }
         const [low, high] = [Math.min(...list), Math.max(...list)];
-        return low === high ? number(low) : `${number(low)} to ${number(high)}`;
+        return low === high ? number(list[0]) : `${number(low)} to ${number(high)}`;
     };
     return {
         changed: keys.some(isChanged),
@@ -90,28 +109,22 @@ export function read(keys) {
     };
 }
 
-/** Writes "53 / 100", or once changed "53 → 100": the same words the list of changes uses. */
-export function writeValue(el, target) {
+/**
+ * Writes "53 / 100", or once changed "53 \u2192 100": the same words the list of changes uses. `small` is a value beside
+ * others in its row, with room for what it is now only.
+ */
+export function writeValue(el, target, small = false) {
     const { keys, cap } = target;
     const look = read(keys);
     el.classList.toggle("is-changed", look.changed);
-    if (target.onOff) {
-        el.replaceChildren(
-            h("b", {}, target.words[look.value ? 0 : 1]),
-        );
-        return look;
-    }
-    if (!look.changed) {
+    const short = small || target.kind === "switch" || /[a-z]/.test(look.was);
+    if (!look.changed || (short && look.same)) {
         el.replaceChildren(
             h(look.same ? "b" : "span.span", {}, look.now),
-            ...(cap && look.same ? [h("span.cap", {}, `/ ${number(cap)}`)] : []),
+            ...(cap && look.same && !look.changed ? [h("span.cap", {}, `/ ${number(cap)}`)] : []),
         );
     } else if (look.same) {
-        el.replaceChildren(
-            ...(look.was.includes("to") ? [] : [h("span.was", {}, look.was)]),
-            icon("arrow"),
-            h("b", {}, look.now),
-        );
+        el.replaceChildren(h("span.was", {}, look.was), icon("arrow"), h("b", {}, look.now));
     } else {
         const step = look.each;
         el.replaceChildren(
@@ -135,7 +148,7 @@ export function valueRow(target, { edit, list = false } = {}) {
     const title = h("span.row__title");
     const note = h("span.row__sub");
     const main = h(
-        target.onOff ? "div.row__main" : "button.row__main",
+        target.kind === "switch" ? "div.row__main" : "button.row__main",
         { type: "button" },
         h("span.row__names", {}, title, note),
         value,
@@ -166,7 +179,7 @@ export function valueRow(target, { edit, list = false } = {}) {
         );
         row.classList.toggle("is-changed", isOther);
         row.classList.toggle("is-gone", list && !look.changed);
-        if (!target.onOff)
+        if (target.kind !== "switch")
             main.setAttribute(
                 "aria-label",
                 `${title.textContent}, ${[...note.childNodes].map((node) => node.textContent).join(", ")}, ${look.now}${target.cap ? ` of ${target.cap}` : ""}${look.changed ? `, was ${look.was}` : ""}`,
@@ -177,7 +190,7 @@ export function valueRow(target, { edit, list = false } = {}) {
                 : "back"
             : isOther
               ? "undo"
-              : target.cap && now(target.keys[0]) < target.cap
+              : target.cap && target.keys.some((key) => now(key) < target.cap)
                 ? "max"
                 : "none";
         if (act === shown) return;
@@ -191,17 +204,75 @@ export function valueRow(target, { edit, list = false } = {}) {
         slot.setAttribute("aria-label", word && `${word} ${title.textContent}, ${target.sub}`);
     }
     slot.addEventListener("click", () => {
-        if (shown === "max") set(target.keys, target.cap);
+        if (shown === "max") set(target.keys, target.cap, bulkFor(target));
         else if (shown === "back") putBack(last);
         else takeBack(all());
     });
-    if (!target.onOff) {
+    if (target.kind !== "switch") {
         rowTargets.set(main, target);
         main.addEventListener("click", () => edit(target, main));
     }
     update();
     return { el: row, update, target };
 }
+
+/** With everyone picked, one row's number is one entry for all of them on the list of changes. */
+export const bulkFor = (target) =>
+    target.bulk ??
+    (target.keys.length > 1
+        ? { id: `${target.line.page.split("#")[0]}|everyone|${target.title}|${target.sub}`, title: target.title, one: "character", many: "characters" }
+        : undefined);
+
+/** A list that opens over the page from the bottom: `entries` are { label, note, side, picked, pick }. */
+export function sheet(title, entries, { search = false } = {}) {
+    const box = h("dialog.sheet", { "aria-label": title });
+    const list = h("div.sheet__list");
+    const show = (text) => {
+        const some = entries.filter((entry) => !entry.hidden && `${entry.label} ${entry.note ?? ""}`.toLowerCase().includes(text));
+        list.replaceChildren(
+            ...some.slice(0, 80).map((entry) =>
+                h(
+                    "button.entry",
+                    {
+                        type: "button",
+                        "aria-current": entry.picked ? "true" : undefined,
+                        onclick: () => {
+                            box.close();
+                            entry.pick();
+                        },
+                    },
+                    h("span.entry__name", {}, entry.label, entry.note && h("small", {}, entry.note)),
+                    h("small", {}, entry.side ?? ""),
+                ),
+            ),
+            some.length ? "" : empty("Nothing matches."),
+        );
+    };
+    const find = h("input.sheet__find", {
+        type: "text",
+        placeholder: "Search",
+        "aria-label": `Search ${title}`,
+        autocomplete: "off",
+        oninput: () => show(find.value.trim().toLowerCase()),
+    });
+    show("");
+    box.append(h("h2", {}, title), ...(search && entries.length > 12 ? [find] : []), list);
+    box.addEventListener("click", (event) => event.target === box && box.close());
+    box.addEventListener("close", () => {
+        box.remove();
+        if (!document.body.classList.contains("by-key")) document.activeElement?.blur();
+    });
+    document.body.append(box);
+    box.showModal();
+    list.querySelector("[aria-current]")?.scrollIntoView({ block: "center" });
+}
+/** What opens a sheet: what is picked now, with a quiet line under it. */
+export const opener = (press) => {
+    const name = h("b");
+    const about = h("small");
+    const el = h("button.who__pick", { type: "button", "aria-haspopup": "dialog", onclick: press }, h("span.who__names", {}, name, about), icon("chevron"));
+    return { el, say: (text, note = "") => ([name.textContent, about.textContent] = [text, note]) };
+};
 
 /** The tray under the tabs: what the tools act on, then the tools. Its words give way to Undo once something changed. */
 export function tray(tools) {
