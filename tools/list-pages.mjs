@@ -6,8 +6,13 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const PAGES = `
-account.cards account.orion account.poppy account.bubba account.eventshop account.taskboard
-classes.compass classes.grimoire classes.tesseract
+account.player# account.cards account.orion account.poppy account.bubba account.eventshop account.taskboard
+account.upgradevault
+classes.compass classes.grimoire classes.tesseract classes.royalarmory
+w2.bubbles w2.cauldrons w2.vials w2.sigils w3.atomcollider w3.equinox w3.library#
+w4.breeding.eggs w4.breeding.upgrades w4.breeding.pets w4.breeding.territory w4.breeding.arena
+w6.emperor w6.farming w7.coralreef.coral w7.coralreef.coralkid w7.jellyoperator w7.legendtalents w7.minehead
+w7.sushistation.general w7.sushistation.shop
 w1.anvil# w1.bribes w1.forge w1.oremunchers w1.resourcefund w1.stamps w1.starsigns w1.statues#
 w2.arcade w2.islands w2.killroy w2.postoffice# w2.weeklybosses
 w3.printer# w3.armorsmithy w3.deathnote# w3.hatrack w3.prayers# w3.refinery w3.saltlick w3.traps# w3.worship

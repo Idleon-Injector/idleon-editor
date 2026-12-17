@@ -2,7 +2,8 @@
 import { h, icon, number } from "../../../../../pieces.js";
 import { whenChanged } from "../../../../../store.js";
 
-export const RefreshButton = () => null;
+// A page may still hold on to its button, so there is one; it is never shown.
+export const RefreshButton = () => h("button", { type: "button", hidden: true });
 
 export const AmountLeft = ({ value, one = "point", many = "points" }) => {
     const el = h("span.left");

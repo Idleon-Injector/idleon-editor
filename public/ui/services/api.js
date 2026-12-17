@@ -1,5 +1,5 @@
 // Phone version: the injector's pages read and write the player's save here, not a running game.
-import { nameInPlay, names, readValue, same, writeValue } from "../../draft.js";
+import { nameInPlay, names, readValue, same, snapshot, writeValue } from "../../draft.js";
 import { compute, letterList } from "../../formulas.js";
 
 /* The game's own lists, made by tools/game-lists.mjs: a page loads the ones it reads. */
@@ -25,6 +25,9 @@ async function readGame(path) {
     if (path === "Number2Letter") return letterList();
     const [, vial] = path.match(/^DNSM\.h\.AlchVials\.h\.(\w+)$/) ?? [];
     if (vial) return compute("alchemy", "vials", [vial]);
+    if (path === "DNSM.h.EmperorBon") return compute("dnsm", "EmperorBon", []);
+    // The game's other scratch values (talent points per tab): worked out while it runs, so none here.
+    if (/^DNSM\./.test(path)) return null;
     if (path.startsWith("CustomLists.")) return readCList(path.replace(/^CustomLists\.(h\.)?/, ""));
     const [, map, rest] = path.match(/^CustomMaps\.(?:h\.)?(\w+)(.*)$/) ?? [];
     if (map) return pick(await listed(`Maps.${map}`), rest);
@@ -35,12 +38,16 @@ async function readGame(path) {
 /** Reads a value, or with `value` writes it into the draft. */
 export async function gga(path, ...value) {
     if (value.length) {
+        // The game works its scratch values out again when it opens the save.
+        if (/^DNSM\./.test(path.replace(/^gga\./, ""))) return true;
         writeValue(path, value[0]);
         return true;
     }
-    return (await readGame(path)) ?? readValue(path);
+    const game = await readGame(path);
+    return game !== undefined ? game : readValue(path);
 }
 export async function ggaMany(writes) {
+    const goBack = snapshot();
     const results = [];
     for (const { path, value, expect } of writes) {
         try {
@@ -51,7 +58,11 @@ export async function ggaMany(writes) {
             results.push({ path, ok: false, error: error.message });
         }
     }
-    return { ok: results.every((result) => result.ok), results };
+    // All of them or none: a value written beside one that couldn't be would be half a change.
+    const failed = results.find((result) => !result.ok);
+    if (!failed) return { ok: true, results };
+    goBack();
+    return { ok: false, results: results.map((result) => (result.ok ? { path: result.path, ok: false, error: failed.error } : result)) };
 }
 export const readGgaMany = (paths) =>
     Promise.all(
@@ -90,7 +101,8 @@ const onlyInGame = (what) => async () => {
     throw new Error(`${what} only works with the game running.`);
 };
 export const executeCheatAction = onlyInGame("This");
-export const fetchCheatStates = onlyInGame("This");
+// No cheats run on a save: every one reads as off (cheats.data.w6.emperor).
+export const fetchCheatStates = async () => ({ data: new Proxy({}, { get: () => new Proxy({}, { get: () => false }) }) });
 export const fetchConfig = onlyInGame("This");
 export const saveConfigPart = onlyInGame("This");
 export const startupWith = onlyInGame("This");

@@ -92,13 +92,13 @@ export const pageId = (entry, who = state.who) => (entry.who ? `${entry.id}#${wh
 
 /** A part of a page says how it redraws. Called by the parts while their page is built. */
 export const whenChanged = (update) => mounting?.updates.push(update);
-/** Runs `make` while its parts say how they redraw; gives what it made and those. */
+/** Runs `make` while its parts say how they redraw; gives what it made, those, and the lines' nodes it made. */
 export function capture(make) {
     const outer = mounting;
-    const own = { updates: [], loads: [], buttons: [] };
+    const own = { updates: [], loads: [], buttons: [], nodes: [] };
     mounting = own;
     try {
-        return [make(), own.updates];
+        return [make(), own.updates, own.nodes];
     } finally {
         mounting = outer;
     }
@@ -107,6 +107,7 @@ export const joinLoad = (load) => mounting?.loads.push(load);
 export const joinButton = (button) => mounting?.buttons.push(button);
 export const addLine = (node, line) => {
     lineOfNode.set(node, line);
+    mounting?.nodes?.push(node);
     return Object.assign(line, { node });
 };
 export const lineOf = (node) => lineOfNode.get(node);
@@ -134,6 +135,8 @@ const loadPage = async (page) => {
         await asCharacter(page.who, async () => {
             for (const load of page.loads) await load.again();
             await settled();
+            // Parts that draw from what was read (a list's rows) draw now, so their lines get names.
+            updatePage(page);
         });
         page.error = page.loads.map((load) => load.error()).find(Boolean);
     } finally {
@@ -182,6 +185,7 @@ const mount = (id) =>
                     document.getElementById("pages").append(page.el);
                     for (const load of page.loads) await load.first();
                     await settled();
+                    updatePage(page);
                 } finally {
                     mounting = undefined;
                 }

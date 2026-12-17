@@ -244,6 +244,14 @@ export async function pathsOf(task) {
     }
 }
 export const putBackPaths = (paths) => paths.forEach(drop);
+/** Gives a way back to the draft as it is now: a change of many values that fails part way puts them all back. */
+export function snapshot() {
+    const before = { ...changes };
+    return () => {
+        changes = before;
+        current = {};
+    };
+}
 /** One value that holds many rows' changes (a list of names, a text of letters), so one row alone can't put it back. */
 export const isShared = (path) => {
     const [key, ...way] = steps(path);

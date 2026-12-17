@@ -2,6 +2,7 @@
 // it. Each is the game's own rule, written again from what it reads; the name says which of the game's functions it
 // follows, as "family.name" the way the pages ask for it. They read the save with the player's changes in it.
 import { names, nameInPlay, pets, readValue } from "./draft.js";
+import { getPlayerExpRequired } from "./player-xp.js";
 
 /* ---------- Reading ---------- */
 const N = (value) => Number(value) || 0;
@@ -136,14 +137,17 @@ function artifactBonus(index) {
     return bonus;
 }
 const pristine = (index) => (N(G("Ninja")?.[107]?.[index]) === 1 ? N(M.NjEQ[`NjTrP${index}`]?.[3]) : 0);
-const emperorBonus = (index) => {
-    const totals = Array(12).fill(0);
+/** Each won showdown adds to one Emperor bonus, in the game's cycle. */
+const emperorTotals = () => {
+    const [, amounts, cycle] = L.EmperorBon;
+    const totals = amounts.map(() => 0);
     for (let fight = 0; fight < N(OLA(369)); fight++) {
-        const which = N(L.EmperorBon[2][fight % 48]);
-        totals[which] += N(L.EmperorBon[1][which]);
+        const which = N(cycle[fight % cycle.length]);
+        totals[which] += N(amounts[which]);
     }
-    return totals[index] ?? 0;
+    return totals;
 };
+const emperorBonus = (index) => emperorTotals()[index] ?? 0;
 /** The Summoning win bonuses: each won fight adds to one of them, endless fights in a cycle of 40. */
 function winBonus(index) {
     const totals = Array(32).fill(0);
@@ -174,6 +178,7 @@ const FORMULAS = {
         if (expected !== undefined && expected !== name) throw new Error("Another character is open now.");
         return name;
     },
+    "player.expRequired": ([index, level]) => getPlayerExpRequired(index, level),
     // The pages ask the game to count again after a change; a save is counted when the game opens it.
     "stuff2.ResFund_BonTOT": () => 0,
     "minehead.Button_Bonuses": () => 0,
@@ -272,6 +277,7 @@ const FORMULAS = {
     "breeding.TotalEggCapacity": () =>
         Math.round(3 + petUpgradeBonus(2) + N(G("GemItemsPurchased")?.[119]) + N(G("Tasks")?.[2]?.[3]?.[2])),
     "breeding.PetUpgMaxLV": ([, index]) => N(L.PetUpgradeINFO[index][8]) + (N(index) === 6 ? mineheadBonusQty(3) : 0),
+    "dnsm.EmperorBon": emperorTotals,
     "thingies.MaxEmperorAttemptStack": () => Math.round(5 + 5 * emporium(39) + 6 * N(OLA(382))),
     "thingies.DailyEmperorTries": () => Math.round(1 + N(OLA(382))),
     "thingies.LegendTalent_MaxLV": ([index]) => {
@@ -350,6 +356,42 @@ const FORMULAS = {
             total += boost * arbitrary(String(vial[3]), N(vial[1]), N(vial[2]), N(G("CauldronInfo")?.[4]?.[index]));
         });
         return total;
+    },
+    "royal.resourceNames": () => {
+        const named = ["Wheat", "Berries", "Sticks", "Spider webs"];
+        return Array.from({ length: 70 }, (_, r) => named[r] ?? `W${Math.floor(r / 10) + 1} resource ${(r % 10) + 1}`);
+    },
+    // ponytail: this week's vote and the lore bonus are left out (both need the running game), so it can be low.
+    "dream.BarFillRate": () => {
+        const arcane = (index) => {
+            const base = N(G("Arcane")?.[index]) * N(L.ArcaneUpg[index]?.[5]);
+            const plain = [3, 7, 8, 10, 13, 16, 20, 25, 26, 28, 33, 35, 39, 40, 43, 45, 48, 57, 58];
+            return plain.includes(index) ? base : base * (1 + arcane(39) / 100);
+        };
+        const cosmo = N(L.CosmoUpgrades[2]?.[5]?.[0]) * N(G("Holes")?.[6]?.[5]);
+        const extra = [[3, 10], [9, 15], [14, 20], [19, 25], [22, 30], [24, 35], [29, 40], [38, 60], [40, 65], [44, 75], [46, 90], [48, 100],
+            [51, 120], [54, 150], [56, 160], [57, 170], [60, 185], [62, 190], [63, 195], [65, 200], [68, 220], [74, 250]]
+            .reduce((sum, [i, by]) => sum + by * cloud(i), 0);
+        const vials = FORMULAS["alchemy.vials"](["EqBar"]);
+        return (
+            60 *
+            (1 + Math.max(0, Math.min(0.5, 0.5 * N(G("BundlesReceived")?.bun_q)))) *
+            (1 + gridBonus(86) / 100) *
+            (1 + companion(15)) *
+            (1 + Math.floor(cosmo) / 100) *
+            (1 + 0.5 * eventShopOwned(3)) *
+            (1 + legendBonus(35) / 100) *
+            (1 + N(OLA(320)) / 10) *
+            (1 + arcane(37) / 100) *
+            (1 + armoryBonus(76) / 100) *
+            (1 + (3 * cloud(45)) / 100) *
+            (1 + (N(L.OreMunch[0][3][3]) * N(G("Research")[20]?.[3])) / 100) *
+            (1 + (5 * cloud(49)) / 100) *
+            (1 + (6 * cloud(52)) / 100) *
+            (1 + (7 * cloud(59)) / 100) *
+            (1 + (7 * cloud(67)) / 100) *
+            (1 + (vials + extra + arcade(41) + emperorBonus(5)) / 100)
+        );
     },
     "royal.outpostRules": () => ({
         worlds: Math.round(1 + [2, 3, 4, 5, 6, 7, 8].reduce((sum, i) => sum + armoryBonus(i), 0)),

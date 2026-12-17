@@ -371,8 +371,10 @@ function fitKeyboard() {
     if (view.scale > 1.01) return; // zoomed in, not a keyboard
     if (wide !== innerWidth) [wide, tallest] = [innerWidth, 0];
     tallest = Math.max(tallest, view.height);
-    document.body.classList.toggle("keyboard", tallest - view.height > 150);
-    dock.style.bottom = `${Math.max(0, innerHeight - view.height - view.offsetTop)}px`;
+    const keyboard = tallest - view.height > 150;
+    document.body.classList.toggle("keyboard", keyboard);
+    // Only over a keyboard: the address bar coming and going in a fast swipe moves the view too, and the bar stays put.
+    dock.style.bottom = keyboard ? `${Math.max(0, innerHeight - view.height - view.offsetTop)}px` : "";
 }
 if (view) {
     fitKeyboard();

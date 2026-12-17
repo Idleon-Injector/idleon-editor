@@ -2,18 +2,22 @@
 import { edit } from "../../../../../dock.js";
 import { h, lineTarget, rowTargets, writeValue } from "../../../../../pieces.js";
 import { addLine, untilDone, whenChanged } from "../../../../../store.js";
+import { resolveValue } from "../accountShared.js";
 import { rowWords } from "./AccountRow.js";
 
 /** A pick as a row's value: `steps` gives what can be picked, `picked` what is. */
-export const pickLine = ({ name, steps, picked, onPick, search = false, fallback = () => "", disabled = () => false }) => {
+export const pickLine = ({ name: nameOf, steps, picked, onPick, search = false, fallback = () => "", disabled = () => false }) => {
     const shown = h("span.cell__value");
+    // Its name can follow the page (a sigil's level in its name).
+    const named = () => String(resolveValue(nameOf) ?? "");
     const el = h("button.cell.pick", { type: "button" }, shown);
     const line = addLine(el, {
         kind: "pick",
         search,
-        title: () => rowWords(el).title || name,
+        title: () => rowWords(el).title || named(),
         sub: () => {
             const words = rowWords(el);
+            const name = named();
             if (!words.title) return "";
             const label = name.toLowerCase().startsWith(words.title.toLowerCase()) ? name.slice(words.title.length).trim() : name;
             return [label && label[0].toUpperCase() + label.slice(1), words.sub].filter(Boolean).join(", ");
@@ -34,7 +38,7 @@ export const pickLine = ({ name, steps, picked, onPick, search = false, fallback
     whenChanged(() => {
         writeValue(shown, target, true);
         el.disabled = disabled();
-        el.setAttribute("aria-label", `${name}, ${shown.textContent}`);
+        el.setAttribute("aria-label", `${named()}, ${shown.textContent}`);
     });
     return el;
 };

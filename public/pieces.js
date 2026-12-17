@@ -22,10 +22,14 @@ function live(draw) {
     const slot = document.createElement("span");
     slot.style.display = "contents";
     // What it draws can follow the page too (points left): those parts redraw with it, until it draws them again.
+    // A page may draw again the rows it kept (a list it builds once): their parts keep redrawing while they are shown.
+    let drawn = [];
     const update = () => {
-        const [nodes, updates] = capture(() => shown(draw()));
+        const [nodes, updates, lines] = capture(() => shown(draw()));
         slot.replaceChildren(...nodes);
-        updates.forEach((each) => each());
+        drawn = drawn.filter((each) => each.lines.some((node) => slot.contains(node)));
+        drawn.push({ updates, lines });
+        drawn.forEach((each) => each.updates.forEach((one) => one()));
     };
     update();
     whenChanged(update);

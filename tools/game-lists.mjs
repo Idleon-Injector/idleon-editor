@@ -50,7 +50,7 @@ for (const [name, give] of Object.entries(lists)) {
     count += 1;
 }
 for (const [name, give] of Object.entries(maps)) {
-    if (typeof give !== "function" || name === "make" || !inCode(`(CustomMaps\\.h|M)\\.${name}`)) continue;
+    if (typeof give !== "function" || name === "make" || !new RegExp(`(CustomMaps\\.h|\\bM)\\.${name}(?!\\w)`).test(code)) continue;
     write(`Maps.${name}`, data(give()));
     count += 1;
 }

@@ -81,7 +81,7 @@ export const EditableNumberRow = ({
             },
             applyValue: (value) => track(line.write(resolveValue(value))),
         }),
-    ).filter((node) => !node.classList?.contains("account-row__max-slot"));
+    ).filter((node) => node instanceof Element && !node.classList.contains("account-row__max-slot"));
     // A button that fills in a value of its own (a Max that isn't the cap, a Reset that isn't 0).
     for (const action of [maxAction, resetAction]) {
         if (!action || (action === maxAction && (action === true || action.value === undefined))) continue;
