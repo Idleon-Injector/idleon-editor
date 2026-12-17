@@ -1543,6 +1543,27 @@ a.btn {
     display: none;
 }
 
+/* A page coming in: its rows rise into place, and a slow read says so after a moment. */
+#pages > .is-arriving {
+    animation: arrive 180ms var(--ease);
+}
+@keyframes arrive {
+    from {
+        transform: translateY(8px);
+        opacity: 0;
+    }
+}
+.page__wait {
+    margin: 28px 4px;
+    color: var(--c-text-muted);
+    animation: pulse 0.9s 250ms ease-in-out infinite alternate backwards;
+}
+@keyframes pulse {
+    from {
+        opacity: 0;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

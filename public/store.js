@@ -192,7 +192,8 @@ const mount = (id) =>
             }),
         );
         nameLines(page);
-        await loadPage(page);
+        // With nothing changed yet, the save as it is is what it shows: no second read.
+        if (Object.keys(draftChanges()).length) await loadPage(page);
         mounted.set(id, page);
         return page;
     });

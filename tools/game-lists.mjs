@@ -69,4 +69,6 @@ const bestiary = classOf("MonsterDefinitions");
 bestiary.make();
 for (const [id, { h: monster }] of Object.entries(bestiary.monsterDefs.h)) monsters[id] = { Name: monster.Name, AFKtype: monster.AFKtype };
 write("monsters", monsters);
+// Every file here, so the editor can fetch them ahead while the player looks around (app.js warmUp).
+writeFileSync(join(out, "index.js"), `// Made by tools/game-lists.mjs.\nexport default ${JSON.stringify(readdirSync(out).filter((name) => name !== "index.js"))};\n`);
 console.log(`${count} lists, ${Object.keys(items).length} items, ${Object.keys(monsters).length} monsters`);

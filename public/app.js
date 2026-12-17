@@ -40,7 +40,9 @@ import { searchHits } from "./ui/menu/pageSearch.js";
 
 const main = document.getElementById("main");
 const screen = document.getElementById("screen");
-const WORLDS = [...new Set(pages.map((page) => page.where))];
+// Account, Classes, then the worlds in their order, whatever order the pages came in.
+const rank = (where) => (where === "Account" ? -2 : where === "Classes" ? -1 : Number(where.replace(/\D/g, "")) || 99);
+const WORLDS = [...new Set(pages.map((page) => page.where))].sort((a, b) => rank(a) - rank(b));
 const NO_MATCH = "Nothing here matches.";
 // Until opening day the editor only opens the test account.
 const isTestAccount = (names) => names.length > 0 && names.every((name) => /^SchiKrom/i.test(name));
@@ -324,9 +326,19 @@ async function backupsScreen(isHere) {
 
 /* ---------- A page ---------- */
 async function pageScreen(page, isHere) {
+    // The page's top shows at once; its rows follow when they're read (a "Reading" line only if that takes a while).
+    const top = pageTop(page);
+    const wait = h("p.page__wait", { role: "status" }, "Reading");
+    screen.append(top, wait);
+    for (const other of document.getElementById("pages").children) other.hidden = true;
+    scrollTo(0, 0);
     const shown = await showPage(page);
     if (!isHere()) return;
-    screen.append(pageTop(page), ...[partsOf(page), page.who && whoBar(page)].filter(Boolean));
+    wait.remove();
+    top.after(...[partsOf(page), page.who && whoBar(page)].filter(Boolean));
+    shown?.el.classList.remove("is-arriving");
+    void shown?.el.offsetWidth; // so it fades in again on each visit
+    shown?.el.classList.add("is-arriving");
     if (shown.error) return setDock({ everywhere });
     setDock({ here, everywhere, label: page.part ?? page.name });
     const found = pending;
@@ -723,6 +735,24 @@ function loginScreen() {
 }
 
 /* Reads the account's save, then shows where the player was. */
+/*
+ * Fetches every page's code and the game's lists while the player looks around, so a page opens without waiting on
+ * them one by one. ponytail: about 2.7 MB once a visit (the browser keeps them); only what a page asks for, if data
+ * ever matters more than speed.
+ */
+let warmed = false;
+function warmUp() {
+    if (warmed) return;
+    warmed = true;
+    (window.requestIdleCallback ?? setTimeout)(async () => {
+        const lists = (await import("./game/index.js")).default.map((name) => `./game/${name}`);
+        const queue = [...new Set(pages.map((page) => page.file)), ...lists];
+        const next = async () => {
+            for (let file; (file = queue.shift()); ) await import(file).catch(() => {});
+        };
+        await Promise.all([next(), next(), next()]);
+    });
+}
 async function openAccount() {
     route = "opening";
     screen.replaceChildren(quiet(mark("run"), h("h1", {}, "Reading your save")));
@@ -736,6 +766,7 @@ async function openAccount() {
         } else {
             classNames = (await import("./game/ClassNames.js")).default;
             await openSave(newest);
+            warmUp();
         }
     } catch (error) {
         console.error(error);
