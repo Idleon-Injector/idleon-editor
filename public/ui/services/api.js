@@ -3,6 +3,7 @@ import { nameInPlay, names, readValue, same, snapshot, writeValue } from "../../
 import { compute, letterList } from "../../formulas.js";
 import packs from "../../game/packs.js";
 import bundleNames from "../bundle-names.js";
+import { toIndexedArray } from "../utils/index.js";
 
 /* The game's own lists, made by tools/game-lists.mjs: a page loads the ones it reads. */
 const LISTS = { "ItemDefinitionsGET.h": "items", "MonsterDefinitionsGET.h": "monsters" };
@@ -161,7 +162,24 @@ function buyPack(code) {
         if (!result.ok) throw new Error(result.results.find((each) => !each.ok).error);
     });
 }
+/* A Daily Gifts code, as typing it in the gift menu gives it (the injector's redeemGiftCode): DailyGifts[6] marks it. */
+async function redeemGiftCode(code) {
+    const i = toIndexedArray((await readCList("GiftCodes")) ?? []).findIndex((row) => row?.[0] === String(code).toUpperCase());
+    if (i < 0) throw new Error(`No gift code ${code}.`);
+    if (Number(readValue(`DailyGifts[6][${i}]`)) !== 0) throw new Error("Already redeemed.");
+    const add = (slot, n) => ({ path: `OptionsListAccount[${slot}]`, value: Math.round(Number(readValue(`OptionsListAccount[${slot}]`) ?? 0) + n) });
+    const writes = [{ path: `DailyGifts[6][${i}]`, value: 1 }];
+    // DOGGIEFTW: event points, cosmic and omega arcade balls.
+    if (i === 0) writes.push(add(310, 10), add(324, 5), add(625, 2));
+    // DIGDUGWOW, IREADGOOD, GRIFFYBIT: 5 boxes each (two places in the list per box); GRIFFYBIT 300 gems and event points.
+    if (i >= 1 && i <= 3) writes.push({ path: "DailyGifts[3]", value: [...readValue("DailyGifts[3]"), ...Array(10).fill(0)] });
+    if (i === 3) writes.push({ path: "GemsOwned", value: Math.round(Number(readValue("GemsOwned")) + 300) }, add(310, 10));
+    const result = await ggaMany(writes);
+    if (!result.ok) throw new Error(result.results.find((each) => !each.ok).error);
+}
 export const executeCheatAction = async (action) => {
+    const [, gift] = String(action).match(/^giftcode (\w+)$/) ?? [];
+    if (gift) return redeemGiftCode(gift);
     const [, verb, code] = String(action).match(/^(buy|unbuy) (\w+)$/) ?? [];
     if (verb === "buy") return buyPack(code);
     // A pack bought here goes back with its line; one the save already had stays (the editor only adds packs).

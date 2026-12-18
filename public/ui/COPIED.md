@@ -23,6 +23,7 @@ Copied from the Idleon Injector, commit f2f693a42f4e7483449a6cadcc3e2359c4fc700a
 - pages/account/clickers/1-orion.js
 - pages/account/clickers/2-poppy.js
 - pages/account/clickers/3-bubba.js
+- pages/account/daily-gifts/daily-gifts.js
 - pages/account/event-shop/event-shop.js
 - pages/account/player/1-levels.js
 - pages/account/task-board/tasks.js

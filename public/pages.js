@@ -10,6 +10,7 @@ export const pages = [
     {"id":"account.poppy","route":"clickers-poppy","name":"Clickers","part":"Poppy","where":"Account","file":"./ui/pages/account/clickers/2-poppy.js"},
     {"id":"account.bubba","route":"clickers-bubba","name":"Clickers","part":"Bubba","where":"Account","file":"./ui/pages/account/clickers/3-bubba.js"},
     {"id":"account.eventshop","route":"event-shop","name":"Event Shop","where":"Account","file":"./ui/pages/account/event-shop/event-shop.js"},
+    {"id":"account.dailygifts","route":"daily-gifts","name":"Daily Gifts","where":"Account","file":"./ui/pages/account/daily-gifts/daily-gifts.js"},
     {"id":"classes.compass","route":"compass","name":"Compass","where":"Classes","file":"./ui/pages/classes/compass/compass.js"},
     {"id":"classes.grimoire","route":"grimoire","name":"Grimoire","where":"Classes","file":"./ui/pages/classes/grimoire/1-grimoire.js"},
     {"id":"classes.tesseract","route":"tesseract","name":"Tesseract","where":"Classes","file":"./ui/pages/classes/tesseract/tesseract.js"},
