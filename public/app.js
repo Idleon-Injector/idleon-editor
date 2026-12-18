@@ -287,6 +287,13 @@ function homeScreen() {
             {},
             h("button.entry", { type: "button", onclick: () => go("backups") }, h("span.entry__name", {}, "Backups")),
         ),
+        // Most phone players have a PC too (Lumi, 2026-12-18): one quiet line about the injector.
+        h(
+            "p.promo",
+            {},
+            "On PC too? The Idleon Injector changes all this live in the game, with more tools. ",
+            h("a", { href: "https://github.com/Idleon-Injector/Idleon-Injector/releases/latest", target: "_blank", rel: "noopener" }, "Get it"),
+        ),
     );
     openWorld();
     setDock({ everywhere, at: "home" });

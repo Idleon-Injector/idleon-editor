@@ -137,16 +137,90 @@ function artifactBonus(index) {
     return bonus;
 }
 const pristine = (index) => (N(G("Ninja")?.[107]?.[index]) === 1 ? N(M.NjEQ[`NjTrP${index}`]?.[3]) : 0);
+const arcaneBonus = (index) => {
+    const base = N(G("Arcane")?.[index]) * N(L.ArcaneUpg[index]?.[5]);
+    const plain = [3, 7, 8, 10, 13, 16, 20, 25, 26, 28, 33, 35, 39, 40, 43, 45, 48, 57, 58];
+    return plain.includes(index) ? base : base * (1 + arcaneBonus(39) / 100);
+};
+const riftBonus = (index) => (N(G("Rift")?.[0]) >= 5 * (index + 1) ? 1 : 0);
+
+/* ---------- The Hole (World 5), as the game's Holes() and Holes2() work them out ---------- */
+const holes = (row) => G("Holes")?.[row] ?? [];
+/** A building's upgrade (B_UPG) whose bonus is its plain number once bought. */
+const holeBought = (index, amount) => (N(holes(13)[index]) !== 0 ? amount : 0);
+const cosmoBonus = (kind, index) =>
+    kind === 2 && index === 1
+        ? Math.floor(Math.max(1, 3 ** N(holes(4 + kind)[index])))
+        : Math.floor(N(L.CosmoUpgrades[kind]?.[index]?.[0]) * N(holes(4 + kind)[index]));
+const fountainBonus = (kind, index) => {
+    const marble = N(holes(32)[kind]?.[index]);
+    return Math.round((marble === 0 ? 1 : 1.5 + 0.5 * marble) * N(holes(31)[kind]?.[index]) * N(L.HoleFountUPG[kind]?.[index]?.[6]));
+};
+const studyBolaia = (index) => {
+    const level = N(holes(26)[index]);
+    const per = N(L.HolesInfo[70][index]);
+    if (index === 9) return level >= 1 ? 50 + level * per : 0;
+    if (index === 3) return level >= 1 ? Math.min(32, 12 + level * per) : 0;
+    return level * per;
+};
+/** A monument's (Bravery 0, Justice 1, Wisdom 2) bonus; its 10th (index 9) makes the others bigger. */
+function monumentBonus(kind, index) {
+    let multi = index === 9 ? 1 : 1 + monumentBonus(kind, 9) / 100 + cosmoBonus(0, 0) / 100;
+    if (kind <= 2) multi *= 1 + fountainBonus(kind, 13) / 100;
+    const at = 10 * kind + index;
+    const level = N(holes(15)[at]);
+    const per = N(L.HolesInfo[37][at]);
+    return per < 30 ? level * per * Math.max(1, multi) : 0.1 * Math.ceil((level / (250 + level)) * 10 * per * Math.max(1, multi));
+}
+const jarBonus = (index) =>
+    N(holes(24)[index]) * N(String(L.HolesInfo[67][index]).split("|")[1]) * (1 + legendBonus(29) / 100);
+/** A Death Note row's kills of every character together, ranked: WorkbenchStuff("OverkillQTY") for worlds 1 to 7. */
+function overkill(world) {
+    let ranks = 0;
+    for (const mob of L.DeathNoteMobs[world]) {
+        const map = L.MapAFKtarget.indexOf(mob);
+        let kills = 0;
+        if (map >= 0)
+            for (const name of names())
+                kills += N(L.MapDetails[map][0][0]) - N(ofCharacter(name, "KillsLeft2Advance")?.[map]?.[0]);
+        ranks +=
+            kills < 25e3 ? 0 : kills < 1e5 ? 1 : kills < 25e4 ? 2 : kills < 5e5 ? 3 : kills < 1e6 ? 4 : kills < 5e6 ? 5
+            : kills < 1e8 ? 7 : kills > 1e9 && riftBonus(3) ? 20 : 10;
+    }
+    return ranks;
+}
 /**
- * A Gambit bonus of the Hole (World 5). ponytail: the points' multiplier (measurements, Bolaia, monuments, jars, an
- * arcane upgrade) is left at 1, so a bonus can show as not reached yet when the game has it.
+ * A measurement's bonus (MeasurementBonusTOTAL). ponytail: only what the Gambit's measurement (13) is counted by
+ * (overkill ranks); the others count Tome and running-game numbers, add one when a page needs it.
  */
+function measurementBonus(index) {
+    const kind = N(L.HolesInfo[52][index]);
+    if (kind !== 6) throw new Error("This measurement isn't built yet.");
+    const level = N(holes(22)[index]);
+    if (!level) return 0;
+    const info = String(L.HolesInfo[55][index]);
+    const base =
+        (1 + cosmoBonus(1, 3) / 100) * (info.includes("TOT") ? (N(info.replace("TOT", "")) * level) / (100 + level) : N(info) * level);
+    const found = [0, 1, 2, 3, 4, 5, 6].reduce((sum, world) => sum + overkill(world), 0) / 125;
+    return base * (found < 5 ? 1 + (18 * found) / 100 : 1 + (18 * found + 8 * (found - 5)) / 100);
+}
+/** A Gambit bonus: the showdowns' points, times the points' multiplier (GambitPTSmulti). */
 function gambitBonus(index) {
     const won = (b) => {
-        const n = N(G("Holes")?.[11]?.[b + 65]);
+        const n = N(holes(11)[b + 65]);
         return (b === 0 ? 100 : 200) * (n + 3 * Math.floor(n / 10) + 10 * Math.floor(n / 60));
     };
-    const points = [0, 1, 2, 3, 4, 5].reduce((sum, b) => sum + won(b), 0);
+    const multi =
+        1 +
+        (measurementBonus(13) +
+            studyBolaia(13) +
+            holeBought(78, 10) +
+            monumentBonus(2, 7) +
+            jarBonus(23) +
+            jarBonus(30) +
+            arcaneBonus(47)) /
+            100;
+    const points = [0, 1, 2, 3, 4, 5].reduce((sum, b) => sum + won(b), 0) * multi;
     const needed = 2000 + 1000 * (index + 1) * (1 + index / 5) * 1.26 ** index;
     if (points < needed) return 0;
     const lg = (x) => Math.log(Math.max(x, 1)) / 2.30259;
@@ -319,6 +393,7 @@ const FORMULAS = {
         Math.round(3 + petUpgradeBonus(2) + N(G("GemItemsPurchased")?.[119]) + N(G("Tasks")?.[2]?.[3]?.[2])),
     "breeding.PetUpgMaxLV": ([, index]) => N(L.PetUpgradeINFO[index][8]) + (N(index) === 6 ? mineheadBonusQty(3) : 0),
     "dnsm.EmperorBon": emperorTotals,
+    "holes.GambitBonuses": ([index]) => gambitBonus(index),
     "game.cogName": ([id]) => cogName(id),
     "thingies.MaxEmperorAttemptStack": () => Math.round(5 + 5 * emporium(39) + 6 * N(OLA(382))),
     "thingies.DailyEmperorTries": () => Math.round(1 + N(OLA(382))),
@@ -388,10 +463,17 @@ const FORMULAS = {
         if (!plain) throw new Error("This mission's progress isn't built yet.");
         return plain();
     },
-    // ponytail: the vials' base bonus with the Vault's boost; the lab's doubling, vial mastery and the vote are left
-    // out, so a total like the Post Office's box points can be a little low.
+    // The vials' bonuses as CauldronStats("VialBonus") gives them: vial mastery (2% per maxed vial once the Rift is past
+    // 34) and the Vault's boost. ponytail: the lab's doubling and this week's vote are left out, so a total like the Post
+    // Office's box points can be low. The lab doubles once the Chemistry Set is joined to the lab's chain, which the
+    // game works out from where everyone stands and how far each reaches (meals, cards, chips, divinity links); the
+    // save holds no joined-or-not. The vote's number comes from the server.
     "alchemy.vials": ([kind]) => {
-        const boost = 1 + (N(G("UpgVault")?.[42]) * N(L.UpgradeVault[42][5])) / 100;
+        const levels = G("CauldronInfo")?.[4] ?? [];
+        // The game counts every vial but the 42nd (index 41) at level 13 or more.
+        const maxed = L.AlchemyDescription[4].filter((_, index) => index !== 41 && N(levels[index]) >= 13).length;
+        const mastery = N(G("Rift")?.[0]) > 34 ? 2 * maxed : 0;
+        const boost = 1 + (mastery + N(G("UpgVault")?.[42]) * N(L.UpgradeVault[42][5])) / 100;
         let total = 0;
         L.AlchemyDescription[4].forEach((vial, index) => {
             if (String(vial[11]) !== kind) return;
@@ -403,14 +485,10 @@ const FORMULAS = {
         const named = ["Wheat", "Berries", "Sticks", "Spider webs"];
         return Array.from({ length: 70 }, (_, r) => named[r] ?? `W${Math.floor(r / 10) + 1} resource ${(r % 10) + 1}`);
     },
-    // ponytail: this week's vote and the lore bonus are left out (both need the running game), so it can be low.
+    // Every part of the game's Dreamstuff("BarFillRate") but two. ponytail: this week's vote (the server's number) and
+    // the lore bonus (it grows with the Tome's score, which the game works out while it runs) are left out, and the
+    // vials' part leaves out the lab's doubling (see "alchemy.vials"), so it can be low.
     "dream.BarFillRate": () => {
-        const arcane = (index) => {
-            const base = N(G("Arcane")?.[index]) * N(L.ArcaneUpg[index]?.[5]);
-            const plain = [3, 7, 8, 10, 13, 16, 20, 25, 26, 28, 33, 35, 39, 40, 43, 45, 48, 57, 58];
-            return plain.includes(index) ? base : base * (1 + arcane(39) / 100);
-        };
-        const cosmo = N(L.CosmoUpgrades[2]?.[5]?.[0]) * N(G("Holes")?.[6]?.[5]);
         const extra = [[3, 10], [9, 15], [14, 20], [19, 25], [22, 30], [24, 35], [29, 40], [38, 60], [40, 65], [44, 75], [46, 90], [48, 100],
             [51, 120], [54, 150], [56, 160], [57, 170], [60, 185], [62, 190], [63, 195], [65, 200], [68, 220], [74, 250]]
             .reduce((sum, [i, by]) => sum + by * cloud(i), 0);
@@ -420,11 +498,11 @@ const FORMULAS = {
             (1 + Math.max(0, Math.min(0.5, 0.5 * N(G("BundlesReceived")?.bun_q)))) *
             (1 + gridBonus(86) / 100) *
             (1 + companion(15)) *
-            (1 + Math.floor(cosmo) / 100) *
+            (1 + cosmoBonus(2, 5) / 100) *
             (1 + 0.5 * eventShopOwned(3)) *
             (1 + legendBonus(35) / 100) *
             (1 + N(OLA(320)) / 10) *
-            (1 + arcane(37) / 100) *
+            (1 + arcaneBonus(37) / 100) *
             (1 + armoryBonus(76) / 100) *
             (1 + (3 * cloud(45)) / 100) *
             (1 + (N(L.OreMunch[0][3][3]) * N(G("Research")[20]?.[3])) / 100) *
