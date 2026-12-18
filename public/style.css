@@ -410,7 +410,7 @@ h1 {
 .tools {
     display: flex;
     flex: none;
-    gap: 2px;
+    gap: 6px;
 }
 .tool {
     height: 44px;
@@ -427,20 +427,9 @@ h1 {
         background-color 150ms var(--ease),
         color 150ms var(--ease);
 }
-/* Side by side, tools join into one strip: only its ends are round. A tool on its own (Fill bar, Stop) is round. */
+/* Side by side, each tool is its own round button: a strip's square seams read as cut off on a phone (Lumi, 2026-12-18). */
 .tools .tool,
 .tabbed-list__tool-group .tool {
-    border-radius: 0;
-}
-.tools .tool:first-child {
-    border-radius: 10px 0 0 10px;
-}
-.tools .tool:last-child,
-.tools .tool:has(+ [hidden]) {
-    border-radius: 0 10px 10px 0;
-}
-.tools .tool:first-child:last-child,
-.tools .tool:first-child:has(+ [hidden]) {
     border-radius: 10px;
 }
 .tool:disabled {
@@ -884,6 +873,9 @@ h1 {
 }
 
 .sheet {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 41;
     width: 100%;
     max-width: 480px;
     max-height: min(86dvh, 680px);
@@ -898,6 +890,13 @@ h1 {
 }
 .sheet[open] {
     animation: rise 240ms var(--ease);
+}
+/* Some browsers (Chromite) open the sheet without the top layer: then a shade of our own sits between it and the page. */
+.sheet__shade {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(4, 3, 8, 0.72);
 }
 .sheet::backdrop {
     background: rgba(4, 3, 8, 0.72);
@@ -946,6 +945,16 @@ h1 {
     border-top: 1px solid var(--c-border-strong);
     background: var(--c-bar);
     box-shadow: 0 -14px 28px -18px rgba(0, 0, 0, 0.95);
+}
+/* In a fast swipe the browser's own bar slides and the dock can lag behind it: what shows under it is more bar, never the page. */
+.dock::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    right: -1px;
+    left: -1px;
+    height: 100vh;
+    background: var(--c-bar);
 }
 @media (min-width: 481px) {
     .dock {
@@ -1874,7 +1883,7 @@ a.btn {
 .tabbed-list__tool-group {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 6px;
 }
 .tabbed-list__tool-label {
     padding: 0 8px 0 4px;
@@ -1885,12 +1894,6 @@ a.btn {
 }
 .tabbed-list__tool-group .tool {
     padding: 0 12px;
-}
-.tabbed-list__tool-group .tool:nth-child(2) {
-    border-radius: 10px 0 0 10px;
-}
-.tabbed-list__tool-group .tool:last-child {
-    border-radius: 0 10px 10px 0;
 }
 /* Many tools wrap: the words on top, the tools under them, left to right. */
 .tray:has(.tabbed-list__tool-group),

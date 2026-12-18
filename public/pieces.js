@@ -287,7 +287,17 @@ export function sheet(title, entries, { search = false } = {}) {
         if (!document.body.classList.contains("by-key")) document.activeElement?.blur();
     });
     document.body.append(box);
-    box.showModal();
+    try {
+        box.showModal();
+    } catch {
+        box.show();
+    }
+    // ponytail: Chromite on Android showed it without the top layer (no backdrop, under the page's sticky parts).
+    if (!box.matches(":modal")) {
+        const shade = h("div.sheet__shade", { onclick: () => box.close() });
+        box.before(shade);
+        box.addEventListener("close", () => shade.remove());
+    }
     list.querySelector("[aria-current]")?.scrollIntoView({ block: "center" });
 }
 /** What opens a sheet: what is picked now, with a quiet line under it. */
