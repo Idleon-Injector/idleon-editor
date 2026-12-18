@@ -130,7 +130,7 @@ test("reads and writes what the save splits over several keys", async () => {
     assert.deepEqual(draftChanges(), kept);
 });
 
-test("puts a backup back as it was, but not the game's own marks, and never takes a pack away", () => {
+test("puts a backup back as it was, but not the game's own marks, packs included", () => {
     const now = save();
     now.fields.BundlesReceived = { stringValue: '{"bun_a":1}' };
     now.fields.bun_a = int(1);
@@ -152,7 +152,7 @@ test("puts a backup back as it was, but not the game's own marks, and never take
     assert.deepEqual(fields.OptLacc.arrayValue.values[3], int(7));
     assert.deepEqual(fields.OptLacc.arrayValue.values[26], { doubleValue: 1.5 });
     assert.deepEqual(fields.OptLacc.arrayValue.values[241], { doubleValue: 1.5 });
-    assert.deepEqual(JSON.parse(fields.BundlesReceived.stringValue), { bon_a: 1, bun_a: 1 });
+    assert.deepEqual(JSON.parse(fields.BundlesReceived.stringValue), { bon_a: 1 });
     assert.equal("bun_a" in fields || "Nope" in fields || "Cards0" in fields, false);
     writeValue("OptionsListAccount[4]", 9);
     assert.equal(fieldsToWrite().OptLacc.arrayValue.values[4].integerValue, "9");

@@ -162,6 +162,13 @@ function buyPack(code) {
         if (!result.ok) throw new Error(result.results.find((each) => !each.ok).error);
     });
 }
+// Off takes the pack's marks away, as the injector's unbuy does: its items stay, the slots it gave go and their items
+// move into free slots (takeSlots).
+function unbuyPack(code) {
+    const marks = [code, ...(packs[code]?.marks ?? [])].filter((mark) => Number(received()[mark]) === 1);
+    if (!marks.length) throw new Error("Not owned.");
+    return takeSlots(marks.map((mark) => ({ path: `BundlesReceived[${mark}]`, value: 0 })));
+}
 /* A Daily Gifts code, as typing it in the gift menu gives it (the injector's redeemGiftCode): DailyGifts[6] marks it. */
 async function redeemGiftCode(code) {
     const i = toIndexedArray((await readCList("GiftCodes")) ?? []).findIndex((row) => row?.[0] === String(code).toUpperCase());
@@ -336,8 +343,7 @@ export const executeCheatAction = async (action) => {
     if (gift) return redeemGiftCode(gift);
     const [, verb, code] = String(action).match(/^(buy|unbuy) (\w+)$/) ?? [];
     if (verb === "buy") return buyPack(code);
-    // A pack bought here goes back with its line; one the save already had stays (the editor only adds packs).
-    if (verb === "unbuy") throw new Error("Your save already has this pack. The editor only adds packs.");
+    if (verb === "unbuy") return unbuyPack(code);
     throw new Error("This only works with the game running.");
 };
 // No cheats run on a save: every one reads as off (cheats.data.w6.emperor).

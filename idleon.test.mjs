@@ -91,13 +91,10 @@ test("never sends purchase marks, the save number or a key the save doesn't have
     assert.equal(server.patches.length, 0);
 });
 
-test("adds a pack to the ones received, never takes one away", async () => {
+test("adds a pack to the ones received and takes one away", async () => {
     reset();
     server.fields.BundlesReceived = { stringValue: '{"bun_a":1,"bon_y":0}' };
     const save = await readSave();
-    await assert.rejects(writeFields(save, { BundlesReceived: { stringValue: '{"bon_y":0}' } }), { code: "refused" });
-    await assert.rejects(writeFields(save, { BundlesReceived: { stringValue: '{"bun_a":0}' } }), { code: "refused" });
-    assert.equal(server.patches.length, 0);
-    await writeFields(save, { BundlesReceived: { stringValue: '{"bun_a":1,"bon_y":1,"bun_b":1}' } });
+    await writeFields(save, { BundlesReceived: { stringValue: '{"bun_a":0,"bon_y":1,"bun_b":1}' } });
     assert.equal(server.patches.length, 1);
 });

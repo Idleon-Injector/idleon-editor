@@ -160,12 +160,6 @@ export const numberIn = (save, key) => readNumber(save.fields[key]);
 const NEVER = /^(bun_|ban_|bon_|bin_|ServerGems|CSver|DoOnceREAL|CharSAVED_|TimeAway|PTimeAway_)/;
 /** The keys the editor never writes: also left out when a backup goes back in. */
 export const neverWritten = (key) => NEVER.test(key) || key === "CloudsaveTimer";
-// The packs the game has handed out: one more may come, none goes.
-const onlyAdds = (before, after) => {
-    const [had, has] = [before, after].map((raw) => JSON.parse(raw?.stringValue ?? "{}"));
-    return Object.entries(had).every(([code, got]) => Number(got) !== 1 || Number(has[code]) === 1);
-};
-
 // The server gives a map's fields back in its own order.
 const inOrder = (value) =>
     Array.isArray(value)
@@ -183,8 +177,6 @@ export const writeFields = async (save, changed) => {
     for (const key of Object.keys(changed)) {
         if (NEVER.test(key) || key === "CloudsaveTimer" || !(key in save.fields))
             throw fail(`The editor never changes ${key}. Nothing was saved.`, "refused");
-        if (key === "BundlesReceived" && !onlyAdds(save.fields[key], changed[key]))
-            throw fail("The editor never takes a pack away. Nothing was saved.", "refused");
     }
     const timer = Math.round(numberIn(save, "CloudsaveTimer")) + TIMER_RAISE;
     if (!Number.isSafeInteger(timer)) throw fail("This save has no save number. Nothing was saved.", "refused");

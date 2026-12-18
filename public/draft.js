@@ -277,10 +277,6 @@ export function restore(fields, never) {
             if (own === key && rawAt(raw, way) !== undefined) raw = withLeaf(raw, way, rawAt(save.fields[key], way));
         }
         let to = json ? JSON.parse(raw.stringValue) : plain(raw);
-        if (key === "BundlesReceived") {
-            for (const [code, got] of Object.entries(original(key))) if (Number(got) === 1) to[code] = 1;
-            raw = undefined;
-        }
         for (const path of Object.keys(changes)) if (steps(path)[0] === key) delete changes[path];
         delete current[key];
         if (same(to, original(key))) continue;
