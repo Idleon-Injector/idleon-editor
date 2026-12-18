@@ -891,7 +891,7 @@ h1 {
 .sheet[open] {
     animation: rise 240ms var(--ease);
 }
-/* Some browsers (Chromite) open the sheet without the top layer: then a shade of our own sits between it and the page. */
+/* The page darkens under a sheet with a shade of our own: Chromite opens it without the top layer and draws no backdrop. */
 .sheet__shade {
     position: fixed;
     inset: 0;
@@ -899,7 +899,7 @@ h1 {
     background: rgba(4, 3, 8, 0.72);
 }
 .sheet::backdrop {
-    background: rgba(4, 3, 8, 0.72);
+    background: transparent;
 }
 .sheet h2 {
     padding: 12px 14px 10px;
