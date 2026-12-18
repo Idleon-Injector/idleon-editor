@@ -176,7 +176,7 @@ export function valueRow(target, { edit, list = false } = {}) {
         value,
     );
     const slot = h("button.row__act", { type: "button" });
-    const row = h(target.cap || list ? "div.row" : "div.row.row--plain", {}, main, slot);
+    const row = h("div.row", {}, main, slot);
     // On a page the row's switches are part of it; on the list of changes each is a line of its own.
     const switches = () => (list ? [] : target.extras.map(lineOf).filter(Boolean));
     const all = () => [...target.keys, ...switches()];
@@ -199,6 +199,8 @@ export function valueRow(target, { edit, list = false } = {}) {
                 .filter((line) => now(line) || isChanged(line))
                 .map((line) => h(isChanged(line) ? "b.row__state.is-changed" : "b.row__state", {}, line.words[now(line) ? 0 : 1])),
         );
+        // A page may learn a line's max after its row is drawn: the row then makes room for Max at its end.
+        row.classList.toggle("row--plain", !target.cap && !list);
         row.classList.toggle("is-changed", isOther);
         row.classList.toggle("is-gone", list && !look.changed);
         if (target.kind !== "switch")
