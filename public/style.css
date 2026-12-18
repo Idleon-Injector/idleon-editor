@@ -415,6 +415,7 @@ h1 {
 .tool {
     height: 44px;
     padding: 0 14px;
+    border-radius: 10px;
     background: var(--c-well);
     box-shadow: var(--shadow-tool);
     font-size: 0.9375rem;
@@ -425,6 +426,11 @@ h1 {
     transition:
         background-color 150ms var(--ease),
         color 150ms var(--ease);
+}
+/* Side by side, tools join into one strip: only its ends are round. A tool on its own (Fill bar, Stop) is round. */
+.tools .tool,
+.tabbed-list__tool-group .tool {
+    border-radius: 0;
 }
 .tools .tool:first-child {
     border-radius: 10px 0 0 10px;
@@ -1592,7 +1598,7 @@ a.btn {
     padding: 8px 4px 8px 12px;
 }
 .row--own .row__names {
-    flex: 1 1 140px;
+    flex: 1 1 92px; /* with its controls and the Undo place, one line on a phone */
     align-self: center;
 }
 .account-row__titles {
@@ -1787,10 +1793,12 @@ a.btn {
     gap: 8px;
     margin-bottom: 16px;
 }
-.page__top:empty {
+.page__top:empty,
+.page__top:has(> span[style]:only-child > div:empty:only-child) {
     display: none;
 }
-.left {
+.left,
+.amount-left {
     margin: 0;
     padding: 12px 16px;
     border: 1px solid var(--c-border);
@@ -1829,16 +1837,20 @@ a.btn {
     overflow-x: auto;
     scrollbar-width: none;
 }
+/* The parts share the line while they fit; past that the strip slides sideways. */
 .partsof button {
-    flex: none;
-    height: 40px;
-    padding: 0 16px;
+    flex: 1 0 auto;
+    height: 44px;
+    padding: 0 12px;
     border: 1px solid var(--c-border);
     border-radius: 999px;
     background: var(--c-panel);
     font-size: 0.9375rem;
     font-weight: 500;
     color: var(--c-text-muted);
+}
+.partsof button:active:not([aria-current]) {
+    background: var(--c-panel-hover);
 }
 .partsof [aria-current] {
     border-color: var(--c-border-strong);
@@ -1881,6 +1893,7 @@ a.btn {
 .tray:has(.tools > :nth-child(4)) .tools {
     flex-wrap: wrap;
     row-gap: 6px;
+    max-width: 100%;
 }
 
 /* ---------- The bar: big numbers and picks ---------- */
@@ -1939,4 +1952,333 @@ a.btn {
 }
 #pages .is-searched .panel:not(:has(.row:not(.is-out))) {
     display: none;
+}
+
+/* ---------- One thumb: every row, box and tool of the injector's pages in the editor's own family ---------- */
+.amount-left {
+    display: block;
+}
+/* A row's name is the row's title, however the page wrapped it; what follows it is its quiet line. */
+.row--own .row__names .account-row__name:first-child {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--c-text-body);
+    overflow-wrap: anywhere;
+}
+.account-row__name-group {
+    display: grid;
+    gap: 1px;
+}
+.account-row__name-group > :not(:first-child),
+.row__badge {
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    color: var(--c-text-muted);
+}
+.row__badge:empty {
+    display: none;
+}
+/* A row whose name is a pick (a printer slot's item, a chip slot): the pick sits where a title sits. */
+.row__names > .cell {
+    justify-content: flex-start;
+    min-width: 0;
+    margin-left: -10px;
+    white-space: normal;
+    text-align: left;
+}
+/* A printer slot keeps its pick, its amount and its button on one line. */
+.printer-row .row__controls {
+    flex: none;
+}
+.printer-row__controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+.account-section__header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+.account-section__note {
+    font-weight: 400;
+}
+.trap-empty,
+.equinox-empty {
+    margin: 0;
+    padding: 4px 12px 12px;
+    font-size: 0.9375rem;
+    color: var(--c-text-muted);
+}
+
+/* A labelled box: the whole box is the press, not just its number, and it answers the touch. */
+.value-cell,
+.statue-cell {
+    position: relative;
+    transition: background-color 150ms var(--ease);
+}
+.value-cell .cell::after,
+.statue-cell .cell::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 10px;
+}
+.value-cell .cell:active,
+.value-cell .cell.is-open,
+.statue-cell .cell:active,
+.statue-cell .cell.is-open {
+    background: none;
+}
+.value-cell:has(> .cell:active:not(:disabled)),
+.value-cell:has(> .cell.is-open),
+.statue-cell:has(> .cell:active:not(:disabled)),
+.statue-cell:has(> .cell.is-open) {
+    background: var(--c-well-hover);
+}
+/* Four boxes to a line leave a long number little room. */
+.value-cells:has(> :nth-child(4)) .cell {
+    font-size: 0.9375rem;
+}
+/* A box with a switch takes the room its word and switch need; the number boxes share the rest. */
+.value-cells:has(> .value-cell--action .toggle) {
+    display: flex;
+}
+.value-cells:has(> .value-cell--action .toggle) > * {
+    flex: 1 1 0;
+    min-width: 68px;
+}
+.value-cells:has(> .value-cell--action .toggle) > .value-cell--action {
+    flex: none;
+    justify-content: center;
+    padding: 0 4px;
+}
+.value-cell--action .toggle {
+    padding: 0 6px;
+}
+
+/* A setting above the list (Slab's Missing only): a row of its own, its word, then the editor's switch. */
+.toggle-switch {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 0 14px 0 16px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-panel);
+    font-weight: 500;
+    color: var(--c-text-body);
+    cursor: pointer;
+}
+.toggle-switch .label {
+    flex: 1;
+    order: -1;
+}
+.toggle-switch .slider {
+    display: none;
+}
+.toggle-switch input {
+    position: relative;
+    flex: none;
+    width: 46px;
+    height: 28px;
+    margin: 0;
+    border-radius: 999px;
+    appearance: none;
+    -webkit-appearance: none;
+    background: var(--c-switch-off);
+    cursor: inherit;
+    transition: background-color 180ms var(--ease);
+}
+.toggle-switch input::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #cbc7e6;
+    transition: transform 180ms var(--ease);
+}
+.toggle-switch input:checked {
+    background: var(--c-switch-on);
+}
+.toggle-switch input:checked::before {
+    background: #fff;
+    transform: translateX(18px);
+}
+
+/* A pick above the list (Task Board's world): a row of its own, like the picker on a character's page. */
+.character-picker {
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-panel);
+}
+.character-picker__line {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 52px;
+    padding: 4px 16px;
+}
+.character-picker__label {
+    font-size: 0.9375rem;
+    color: var(--c-text-muted);
+}
+.character-picker__line .cell b {
+    font-weight: 600;
+}
+.character-picker__info {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.8125rem;
+    text-align: right;
+    color: var(--c-text-muted);
+}
+.row-opener {
+    min-height: 44px;
+    border-radius: 10px;
+}
+
+/* Tools of more than one kind (Set all, a tier for all): round tools that wrap, a kind's name on its own line. */
+.tray:has(.tabbed-list__tool-label) {
+    display: block;
+    padding: 4px 6px 6px;
+}
+.tray:has(.tabbed-list__tool-label) .tray__say {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding-left: 8px;
+}
+.tray:has(.tabbed-list__tool-label) .tray__undo {
+    height: 36px;
+}
+.tray:has(.tabbed-list__tool-label) .tools {
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.tray:has(.tabbed-list__tool-label) .tabbed-list__tool-group {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.tray .tabbed-list__tool-group:not(:has(> .tabbed-list__tool-label)) {
+    display: contents;
+}
+/* Single tools share the first line; each named kind follows on its own. */
+.tray:has(.tabbed-list__tool-label) .tabbed-list__tool-group:has(> .tabbed-list__tool-label) {
+    order: 1;
+}
+.tray:has(.tabbed-list__tool-label) .tabbed-list__tool-label {
+    flex-basis: 100%;
+    padding: 4px 8px 0;
+}
+.tray:has(.tabbed-list__tool-label) .tools .tool {
+    flex: 1 1 auto;
+    min-width: 44px;
+    padding: 0 10px;
+    border-radius: 10px;
+}
+
+/* Research's board: the game's squares, the panel's width on a phone (the injector's own look). */
+.research-grid-board-wrap {
+    overflow-x: auto;
+    margin: 4px;
+    padding: 18px 8px;
+    border-radius: 12px;
+    background: var(--c-tray);
+}
+.research-grid-board {
+    display: grid;
+    grid-template-columns: repeat(var(--research-columns), minmax(0, 30px));
+    grid-auto-rows: 28px;
+    gap: 2px;
+    justify-content: center;
+}
+.research-grid-tile {
+    position: relative;
+    display: flex;
+    grid-column: var(--research-column);
+    grid-row: var(--research-row);
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid var(--c-border);
+    border-radius: 6px;
+    background: var(--c-well-hover);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--c-text-main);
+    text-align: center;
+}
+.research-grid-tile:active:not(:disabled) {
+    border-color: var(--c-border-strong);
+}
+.research-grid-tile--inactive {
+    border-color: rgba(54, 50, 90, 0.4);
+    background: none;
+}
+.research-grid-tile--selected {
+    border-color: var(--c-accent);
+    box-shadow: 0 0 0 1px var(--c-accent) inset;
+}
+.research-grid-tile__fill {
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--research-fill);
+    background: rgba(176, 167, 255, 0.2);
+    pointer-events: none;
+}
+.research-grid-tile__level {
+    position: relative;
+}
+
+/* Everything you can press answers the touch. */
+.tab:active:not([aria-selected="true"]),
+.who__pick:active,
+.who__all:active:not([aria-pressed="true"]),
+.rail__go:active,
+.row-opener:active,
+.steps button:active {
+    background: var(--c-panel-hover);
+}
+.who__pick:active,
+.who__all:active:not([aria-pressed="true"]) {
+    background: var(--c-well-hover);
+}
+/* The narrowest phones: three tools on their own line still fit. */
+@media (max-width: 340px) {
+    .tray:has(.tool:nth-child(3)) .tool {
+        padding: 0 4px;
+        font-size: 0.875rem;
+    }
+}
+
+/* A row's Undo keeps its place while it waits, so a press never moves what is under the thumb: before the row's
+   controls, as the editor's own rows put it on the number's left. A row of boxes keeps it on its names' line. */
+.row--own > .row__act:disabled {
+    display: grid;
+    visibility: hidden;
+}
+.row--own > .row__act {
+    order: 1;
+}
+.row--own > .row__controls {
+    order: 2;
+}
+.row--cells > .row__names {
+    flex: 1 1 0;
+}
+.row--cells > .row__act {
+    min-height: 44px;
+}
+/* A tool that has nothing left to do greys out without changing its width. */
+.tray:has(.tabbed-list__tool-label) .tools .tool:disabled {
+    font-weight: 600;
 }
