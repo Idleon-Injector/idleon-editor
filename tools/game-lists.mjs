@@ -12,14 +12,16 @@ const out = join(root, "game");
 /* The game keeps its lists in classes of plain functions that give them, so each class runs on its own. */
 const context = vm.createContext({ split: String.prototype.split });
 function classOf(name) {
-    const at = game.indexOf(`z["scripts.${name}"]=`);
-    const id = game.slice(at).match(/^z\["scripts\.\w+"\]=(\w+);/)[1];
+    // The minifier renames the scripts' holder each build (z in v145, A in v146).
+    const found = new RegExp(`(\\w+)\\["scripts\\.${name}"\\]=(\\w+);`).exec(game);
+    const [, holder, id] = found;
+    const at = found.index;
     const start = game.lastIndexOf(`var ${id}=`, at);
     const end = game.slice(at).search(/\};\s*var \w+=\s*function\(/) + at + 2;
     const map = game.slice(start, end).match(/Defs=\s*new (\w+)|=new (\w+)[;,]/);
     const mapClass = map && (map[1] ?? map[2]);
     vm.runInContext(
-        `var z={};${mapClass ? `function ${mapClass}(){this.h={}}` : ""}${game.slice(start, end)};var found=${id}`,
+        `var ${holder}={};${mapClass ? `function ${mapClass}(){this.h={}}` : ""}${game.slice(start, end)};var found=${id}`,
         context,
         { timeout: 20000 },
     );
@@ -111,7 +113,7 @@ function packsOf(game) {
             body = body.slice(0, worn) + body.slice(stop);
         }
         body = body.replace(/G\.EquipmentOrder\[0\]\[15\]="(\w+)",G\.EquipmentQuantity\[0\]\[15\]=1,G\.EquipmentMap\[0\]\[15\]=l/, (_, gown) => (pack.gives.push([gown, 1]), ""));
-        body = body.replace(/u\.analyticsEvent\("\w+"\)/, "");
+        body = body.replace(/\w+\.analyticsEvent\("\w+"\)/, "");
         body = body.replace(/G\.BundlesReceived\.h\.(\w+)=1/g, (_, other) => (other === code ? (pack.mark = true) : (pack.marks ??= []).push(other), ""));
         const left = body.replace(/[(),:]/g, "");
         if (left) throw new Error(`The game gives ${code} something new: ${left.slice(0, 120)}`);
