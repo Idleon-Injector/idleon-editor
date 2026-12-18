@@ -5,6 +5,7 @@ export const pages = [
     {"id":"account.upgradevault","route":"upgrade-vault","name":"Upgrade Vault","where":"Account","file":"./ui/pages/account/upgrade-vault/upgrade-vault.js"},
     {"id":"account.cards","route":"cards","name":"Cards","where":"Account","file":"./ui/pages/account/cards/cards.js"},
     {"id":"account.bundles","route":"bundles","name":"Bundles","where":"Account","file":"./ui/pages/account/bundles/bundles.js"},
+    {"id":"account.storage","route":"storage","name":"Storage","where":"Account","file":"./ui/pages/account/storage/storage.js","who":true},
     {"id":"account.taskboard","route":"task-board","name":"Task Board","where":"Account","file":"./ui/pages/account/task-board/tasks.js"},
     {"id":"account.orion","route":"clickers-orion","name":"Clickers","part":"Orion","where":"Account","file":"./ui/pages/account/clickers/1-orion.js"},
     {"id":"account.poppy","route":"clickers-poppy","name":"Clickers","part":"Poppy","where":"Account","file":"./ui/pages/account/clickers/2-poppy.js"},

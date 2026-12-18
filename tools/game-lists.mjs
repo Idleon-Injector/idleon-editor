@@ -56,12 +56,18 @@ for (const [name, give] of Object.entries(maps)) {
 }
 
 const items = {};
+// The bags and chests (Account > Storage): their number, and the slots each adds.
+const storage = new Set(lists.PlayerCapacities().slice(0, 2).flat().map(([, , item]) => item));
 for (const name of ["ItemDefinitions", "ItemDefinitions2", "ItemDefinitions3", "ItemDefinitions4", "ItemDefinitions5", "ItemDefinitions6"]) {
     const part = classOf(name);
     part.requireStats = () => {}; // a check of the game's own lists, which needs a running game
     part.make();
     for (const [id, { h: item }] of Object.entries(part.itemDefs.h))
-        items[id] = { displayName: item.displayName, ...(/^Stamp[ABC]\d/.test(id) && { desc_line1: item.desc_line1 }) };
+        items[id] = {
+            displayName: item.displayName,
+            ...(/^Stamp[ABC]\d/.test(id) && { desc_line1: item.desc_line1 }),
+            ...(storage.has(id) && { ID: item.ID, lvReqToCraft: item.lvReqToCraft }),
+        };
 }
 write("items", items);
 const monsters = {};

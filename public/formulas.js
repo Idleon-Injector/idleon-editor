@@ -493,6 +493,88 @@ const outpostKills = (map) => {
     return 3 * (25 + 5 * map + N(L.MapDetails[map][0][0]) * (1.3 - 0.01 * band) ** (0.2 * (map - 50 * band)) * 4 ** band * (1 + 29 * Math.min(1, band)));
 };
 
+/* ---------- Storage: inventory bags and storage chests (the injector's helpers/storageSlots.js) ---------- */
+// A deleted entry stays in the draft as undefined, so "used" means a value, not a key.
+const used = (map, id) => map?.[id] !== undefined && map?.[id] !== null;
+const totalOf = (map) => Object.values(map ?? {}).reduce((sum, value) => sum + N(value), 0);
+const vaultBonus = (index) => N(G("UpgVault")?.[index]) * N(L.UpgradeVault[index][5]);
+// The game's Thingies("ExtraStorage") and ("ExtraInventory").
+const extraStorage = () =>
+    Math.round(12 * eventShopOwned(10) + 16 * eventShopOwned(11) + vaultBonus(33) + 22 * pack("bon_x") + 27 * pack("bon_y"));
+const extraInventory = () =>
+    Math.round(3 * eventShopOwned(12) + 8 * pack("bon_f") + 15 * pack("bon_x") + 19 * pack("bon_y") + 2 * eventShopOwned(59));
+/* The sizes the game works out when a character loads (ChestSlotsOwned, InventorySlotsOwned): the save keeps neither. */
+const chestSize = () =>
+    54 +
+    totalOf(G("InvStorageUsed")) +
+    2 * N(G("TowerInfo")?.[4]) +
+    8 * pack("bun_i") +
+    16 * pack("bun_c") +
+    20 * pack("bon_a") +
+    9 * N(G("GemItemsPurchased")?.[109]) +
+    extraStorage();
+const uncappedInventory = (name) => 16 + extraInventory() + totalOf(ofCharacter(name, "InvBagsUsed")) + 5 * pack("bun_i");
+// Used by one character, these go to every character, so they're on or off for all together.
+const SHARED_BAGS = [20, 21, 22, 23, 24, 25, 112];
+// The bags a task board merit gives every character while the first one has them: ID -> the merit's level.
+const MERIT_BAGS = { 0: 1, 1: 1, 2: 2, 4: 3, 5: 4, 7: 5 };
+/** Every bag or chest the game has out, by its Capacity screen (PlayerCapacities: [ID, "1" once out, item]). */
+const storageItems = (kind) =>
+    L.PlayerCapacities[kind === "bags" ? 0 : 1]
+        .filter(([, out]) => N(out) === 1)
+        .map(([, , item]) => {
+            const id = N(L.items[item].ID);
+            return {
+                item,
+                id,
+                name: String(L.items[item].displayName).replace(/[_|]/g, " "),
+                slots: N(L.items[item].lvReqToCraft),
+                value: L.items[item].lvReqToCraft,
+                shared: kind === "bags" && SHARED_BAGS.includes(id),
+            };
+        });
+/** Why the game would give this bag of `name` back after it's switched off, or null. */
+function bagStays(id, name) {
+    // At PLAY the game writes the first n of 20 to 25 again, n being how many the gem shop sold.
+    if (id >= 20 && id <= 25 && N(G("GemItemsPurchased")?.[55]) > id - 20) return "Bought in the gem shop. The game adds it back.";
+    const first = names()[0];
+    const merit = id in MERIT_BAGS && N(G("Tasks[2]")?.[0]?.[0]) >= MERIT_BAGS[id];
+    if (merit && first !== name && used(ofCharacter(first, "InvBagsUsed"), id))
+        return `A merit gives it to everyone while ${first} has it. Switch it off there first.`;
+    return null;
+}
+Object.assign(FORMULAS, {
+    "storage.items": ([kind]) => storageItems(kind),
+    "storage.chestSize": () => chestSize(),
+    "storage.inventorySize": ([name]) => Math.min(112, uncappedInventory(name)),
+    "storage.bagStays": ([id, name]) => bagStays(id, name),
+    /* Account > Storage: the bags of the character the editor shows, and the shared chests. */
+    "storage.status": () => {
+        const character = nameInPlay();
+        const bags = ofCharacter(character, "InvBagsUsed");
+        const chests = G("InvStorageUsed");
+        const rows = (kind, map, more = () => ({})) =>
+            storageItems(kind).map(({ id, item, name, slots }) => ({
+                item,
+                name,
+                slots: used(map, id) ? N(map[id]) : slots,
+                used: used(map, id),
+                ...more(id, used(map, id)),
+            }));
+        const uncapped = uncappedInventory(character);
+        return {
+            character,
+            bags: {
+                items: rows("bags", bags, (id, on) => ({ shared: SHARED_BAGS.includes(id), stays: on ? bagStays(id, character) : null })),
+                size: Math.min(112, uncapped),
+                uncapped,
+                everyone: names().every((name) => storageItems("bags").every(({ id }) => used(ofCharacter(name, "InvBagsUsed"), id))),
+            },
+            chests: { items: rows("chests", chests), size: chestSize() },
+        };
+    },
+});
+
 export const letterList = () => compute("game", "letters", []);
 FORMULAS["game.letters"] = letters;
 

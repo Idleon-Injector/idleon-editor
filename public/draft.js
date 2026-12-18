@@ -1,7 +1,7 @@
 // What the player changed but hasn't saved yet: values by their place in the save ("StampLv[0][3]"), over the save as it
 // was read. The pages ask by the game's own path ("StampLevel[0][3]"); save-map.js says where that lives. Nothing here
 // talks to a server; `fieldsToWrite` gives what to send.
-import { LETTERS, NEVER, OTHER_CHARACTER, PLACES } from "./save-map.js";
+import { GROWS, LETTERS, NEVER, OTHER_CHARACTER, PLACES } from "./save-map.js";
 
 const steps = (path) =>
     String(path)
@@ -205,9 +205,12 @@ export function writeValue(path, value) {
     const from = at(original(key), way);
     const holder = at(withChanges(key), way.slice(0, -1));
     const isNew = from === undefined || from === null;
+    // Nothing where the save has nothing is no change (a bag added here, then taken off again).
+    if (isNew && value === undefined) return drop(path);
     // A new name in one of the game's records is fine (a first card of a monster). A longer list isn't: that came with a
-    // later game version than the one that saved it.
-    if (isNew && (!way.length || !holder || typeof holder !== "object" || Array.isArray(holder)))
+    // later game version than the one that saved it. Except the chest, which the game itself makes longer.
+    const grows = GROWS.has(key) && way.length === 1 && Array.isArray(holder) && Number(way[0]) === holder.length;
+    if (isNew && !grows && (!way.length || !holder || typeof holder !== "object" || Array.isArray(holder)))
         throw new Error(
             /_\d+$/.test(key)
                 ? `Not in your save yet. Play ${save.names[Number(key.split("_").pop())]} once, then try again.`

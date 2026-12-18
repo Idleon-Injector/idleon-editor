@@ -177,7 +177,161 @@ async function redeemGiftCode(code) {
     const result = await ggaMany(writes);
     if (!result.ok) throw new Error(result.results.find((each) => !each.ok).error);
 }
+/*
+ * Inventory bags and storage chests (the injector's helpers/storageSlots.js), on the save. Using one writes its slots
+ * under its ID, in the character's InvBagsUsed or the shared InvStorageUsed; the game works the sizes out again when it
+ * loads, as formulas.js does here. A bag goes on the character the editor shows, or every character for a shared one.
+ */
+const LOCKED = "LockedInvSpace";
+const isItem = (name) => name !== "Blank" && name !== LOCKED;
+const isUsed = (map, id) => map?.[id] !== undefined && map?.[id] !== null;
+const noMap = (map) => !map || !Object.keys(map).length;
+async function writeAll(writes) {
+    const result = await ggaMany(writes);
+    if (!result.ok) throw new Error(result.results.find((each) => !each.ok).error);
+}
+/** Every character's inventory, then the chest: where each lives, and its size as the game works it out. */
+const storages = () => [
+    ...names().map((name) => ({
+        path: (field) => `PlayerDATABASE.${name}.${field}`,
+        fields: ["InventoryOrder", "ItemQuantity", "ItemMap"],
+        size: () => compute("storage", "inventorySize", [name]),
+    })),
+    { path: (field) => field, fields: ["ChestOrder", "ChestQuantity", "ChestMap"], size: () => compute("storage", "chestSize") },
+];
+/** A storage's slots to change here, and the writes of what changed in them. */
+function slotsOf(storage) {
+    const [order, quantity, map] = storage.fields.map((field) => readValue(storage.path(field)) ?? (field.endsWith("Map") ? {} : []));
+    const was = structuredClone({ order, quantity, map });
+    const writes = () => {
+        const out = [];
+        order.forEach((name, slot) => {
+            if (name !== was.order[slot]) out.push({ path: storage.path(`${storage.fields[0]}[${slot}]`), value: name });
+            if (!same(quantity[slot], was.quantity[slot])) out.push({ path: storage.path(`${storage.fields[1]}[${slot}]`), value: quantity[slot] });
+            if (!(noMap(map[slot]) && noMap(was.map[slot])) && !same(map[slot], was.map[slot]))
+                out.push({ path: storage.path(`${storage.fields[2]}[${slot}]`), value: map[slot] ?? {} });
+        });
+        return out;
+    };
+    return { order, quantity, map, writes };
+}
+const roomIn = (slots, size) => [...Array(size).keys()].filter((slot) => !isItem(slots.order[slot]));
+
+/**
+ * Takes slots away (the injector's takeSlots, without chestWaits). Items past a smaller size move into free slots inside
+ * it: each inventory's into its own, then into the chest. If any would be lost, nothing changes. Empty slots past a size
+ * are locked again, as the game leaves them.
+ */
+async function takeSlots(removal) {
+    const all = storages();
+    const before = await Promise.all(all.map((storage) => storage.size()));
+    const goBack = snapshot();
+    try {
+        await writeAll(removal);
+        const after = await Promise.all(all.map((storage) => storage.size()));
+        const shrunk = all.map((_, i) => i).filter((i) => after[i] < before[i]);
+        if (!shrunk.length) return;
+        const slots = all.map(slotsOf);
+        const chest = all.length - 1;
+        const chestFree = roomIn(slots[chest], after[chest]);
+        const moves = [];
+        let homeless = 0;
+        for (const i of shrunk) {
+            const { order } = slots[i];
+            const free = i === chest ? chestFree : roomIn(slots[i], after[i]);
+            for (let slot = after[i]; slot < order.length; slot++) {
+                if (!isItem(order[slot])) continue;
+                if (free.length) moves.push([i, slot, i, free.shift()]);
+                else if (i !== chest && chestFree.length) moves.push([i, slot, chest, chestFree.shift()]);
+                else if (i === chest && slot >= before[chest]) moves.push([chest, slot, chest, slot - (before[chest] - after[chest])]);
+                else homeless++;
+            }
+        }
+        if (homeless) throw new Error(`Needs room for ${homeless} item${homeless === 1 ? "" : "s"} first.`);
+        for (const [from, slot, to, free] of moves) {
+            const [a, b] = [slots[from], slots[to]];
+            const emptyMap = b.map[free];
+            b.order[free] = a.order[slot];
+            b.quantity[free] = a.quantity[slot];
+            b.map[free] = a.map[slot];
+            a.order[slot] = "Blank";
+            a.quantity[slot] = 0;
+            a.map[slot] = emptyMap;
+        }
+        for (const i of shrunk) for (let slot = after[i]; slot < slots[i].order.length; slot++) if (slots[i].order[slot] === "Blank") slots[i].order[slot] = LOCKED;
+        await writeAll(slots.flatMap((each) => each.writes()));
+    } catch (error) {
+        goBack();
+        throw error;
+    }
+}
+/** Opens the slots a used bag or chest adds, as the game does: locked slots inside the sizes unlocked, a chest longer. */
+async function openSlots() {
+    const all = storages();
+    const sizes = await Promise.all(all.map((storage) => storage.size()));
+    const slots = all.map(slotsOf);
+    // The chest's list grows in rows of 24 locked slots.
+    const chest = slots.at(-1);
+    while (chest.order.length < 24 * Math.ceil(sizes.at(-1) / 24)) {
+        chest.order.push(LOCKED);
+        chest.quantity.push(0);
+    }
+    slots.forEach(({ order, quantity }, i) => {
+        for (let slot = 0; slot < sizes[i]; slot++) {
+            if (order[slot] !== LOCKED) continue;
+            order[slot] = "Blank";
+            quantity[slot] = 0;
+        }
+    });
+    await writeAll(slots.flatMap((each) => each.writes()));
+}
+const bagsPath = (name) => `PlayerDATABASE.${name}.InvBagsUsed`;
+/** The used maps an item is written in: one character's, every character's for a shared bag, or the chests'. */
+const usedPaths = (kind, found) => {
+    if (kind === "chests") return ["InvStorageUsed"];
+    return (found.shared ? names() : [nameInPlay()]).map(bagsPath);
+};
+async function storageItem(kind, item) {
+    const found = (await compute("storage", "items", [kind])).find((row) => row.item.toLowerCase() === item?.toLowerCase());
+    if (!found) throw new Error(`No ${kind === "bags" ? "bag" : "chest"} is called ${item}.`);
+    return found;
+}
+async function storageAction(kind, verb, item, character) {
+    // A bag goes on the character the row was made for.
+    if (character && character !== nameInPlay()) throw new Error("Character changed. Refresh.");
+    const goBack = snapshot();
+    try {
+        if (verb === "all") {
+            const holders = kind === "bags" ? names().map(bagsPath) : ["InvStorageUsed"];
+            const writes = [];
+            for (const found of await compute("storage", "items", [kind]))
+                for (const path of holders) if (!isUsed(readValue(path), found.id)) writes.push({ path: `${path}[${found.id}]`, value: found.value });
+            await writeAll(writes);
+            return await openSlots();
+        }
+        if (!item) throw new Error(`Say which ${kind === "bags" ? "bag" : "chest"}.`);
+        const found = await storageItem(kind, item);
+        const paths = usedPaths(kind, found);
+        if (verb === "on") {
+            const missing = paths.filter((path) => !isUsed(readValue(path), found.id));
+            if (!missing.length) throw new Error("Already used.");
+            await writeAll(missing.map((path) => ({ path: `${path}[${found.id}]`, value: found.value })));
+            return await openSlots();
+        }
+        const held = paths.filter((path) => isUsed(readValue(path), found.id));
+        if (!held.length) throw new Error("Not used.");
+        const stays = kind === "bags" && (await compute("storage", "bagStays", [found.id, nameInPlay()]));
+        if (stays) throw new Error(stays);
+        return await takeSlots(held.map((path) => ({ path: `${path}[${found.id}]`, value: undefined })));
+    } catch (error) {
+        goBack();
+        throw error;
+    }
+}
+
 export const executeCheatAction = async (action) => {
+    const [, kind, step, item, character] = String(action).match(/^(bags|chests) (on|off|all)(?: (\S+))?(?: (.+))?$/) ?? [];
+    if (kind) return storageAction(kind, step, item, character);
     const [, gift] = String(action).match(/^giftcode (\w+)$/) ?? [];
     if (gift) return redeemGiftCode(gift);
     const [, verb, code] = String(action).match(/^(buy|unbuy) (\w+)$/) ?? [];

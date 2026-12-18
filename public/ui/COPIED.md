@@ -26,6 +26,7 @@ Copied from the Idleon Injector, commit f2f693a42f4e7483449a6cadcc3e2359c4fc700a
 - pages/account/daily-gifts/daily-gifts.js
 - pages/account/event-shop/event-shop.js
 - pages/account/player/1-levels.js
+- pages/account/storage/storage.js
 - pages/account/task-board/tasks.js
 - pages/account/upgrade-vault/upgrade-vault.js
 - pages/classes/compass/compass.js

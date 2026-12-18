@@ -73,6 +73,9 @@ export const OTHER_CHARACTER = {
     Prayers: "PrayersActive",
 };
 
+/** Lists the game makes longer itself, one place at a time: the chest grows by rows as chests add slots. */
+export const GROWS = new Set(["ChestOrder", "ChestQuantity"]);
+
 /** Never written: the game's own marks on an account, and the newest version that loaded the save. */
 export const NEVER = new Set(["OptLacc[26]", "OptLacc[241]"]);
 
