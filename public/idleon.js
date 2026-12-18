@@ -19,7 +19,8 @@ const fieldPath = (key) => (/^[A-Za-z_]\w*$/.test(key) ? key : `\`${key}\``);
 const request = async (url, options) => {
     let response;
     try {
-        response = await fetch(url, { cache: "no-store", ...options });
+        // A request a phone froze in the background ends instead of waiting forever.
+        response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20000), ...options });
     } catch {
         throw fail("No connection. Try again.", "offline");
     }
@@ -126,21 +127,40 @@ export const checkGoogleLogin = async ({ deviceCode, endsAt }) => {
 /** The account's save as the server holds it: character names, raw fields, and when it was last saved. */
 export const readSave = async () => {
     const { value, uid } = await getLogin();
-    const [names, save] = await Promise.all([
+    const [names, save, companions] = await Promise.all([
         request(`https://idlemmo.firebaseio.com/_uid/${uid}.json?auth=${value}`),
         request(`${DOCS}/_data/${uid}`, { headers: { authorization: `Bearer ${value}` } }),
+        // Only for the highest levels some pets raise: without them those are a bit lower, nothing else.
+        request(`https://idlemmo.firebaseio.com/_comp/${uid}.json?auth=${value}`).catch(() => ({ ok: false })),
     ]);
     if (save.status === 404) throw new Error("This account has no save. Use the same login as in the game.");
     if (!names.ok || !save.ok) throw new Error("Couldn't read your save. Try again.");
-    return { uid, names: Object.values(names.body ?? {}), fields: save.body.fields, savedAt: save.body.updateTime };
+    return {
+        uid,
+        names: Object.values(names.body ?? {}),
+        fields: save.body.fields,
+        savedAt: save.body.updateTime,
+        pets: companions.ok ? petsOf(companions.body) : {},
+    };
+};
+
+/* The server's pet list: "number,…,level" for each pet the account has. */
+const petsOf = (body) => {
+    const pets = {};
+    for (const entry of Array.isArray(body?.l) ? body.l : []) {
+        const [id, , , , level] = String(entry).split(",").map(Number);
+        if (Number.isInteger(id)) pets[id] = Math.max(pets[id] ?? 0, level || 0);
+    }
+    return pets;
 };
 
 const readNumber = (field) => Number(field?.integerValue ?? field?.doubleValue);
 export const numberIn = (save, key) => readNumber(save.fields[key]);
 
 // Purchases, server counts and the game's own bookkeeping: never written, whatever a page asks for.
-const NEVER = /^(bun_|ban_|bon_|bin_|ServerGems|BundlesReceived|CSver|DoOnceREAL|CharSAVED_|TimeAway|PTimeAway_)/;
-
+const NEVER = /^(bun_|ban_|bon_|bin_|ServerGems|CSver|DoOnceREAL|CharSAVED_|TimeAway|PTimeAway_)/;
+/** The keys the editor never writes: also left out when a backup goes back in. */
+export const neverWritten = (key) => NEVER.test(key) || key === "CloudsaveTimer";
 // The server gives a map's fields back in its own order.
 const inOrder = (value) =>
     Array.isArray(value)

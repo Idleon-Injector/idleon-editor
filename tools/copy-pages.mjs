@@ -17,6 +17,9 @@ for (const name of readdirSync(OUT, { recursive: true })) {
     const file = join(OUT, name);
     if (name.endsWith(".js") && !isOurs(file)) rmSync(file);
 }
+// The packs' names: the game keeps them only in its pictures, so the injector's list of them comes along.
+const names = git("show", `${commit}:src/cheats/constants.js`).match(/export const knownBundles = (\[[\s\S]*?\n\]);/)[1];
+writeFileSync(join(OUT, "bundle-names.js"), `// Copied by tools/copy-pages.mjs from the injector's src/cheats/constants.js.\nexport default ${names};\n`);
 const seen = new Set();
 const copied = [];
 function take(path) {
@@ -24,7 +27,7 @@ function take(path) {
     seen.add(path);
     const file = join(OUT, path);
     let text;
-    if (isOurs(file)) text = readFileSync(file, "utf8");
+    if (isOurs(file) || path === "bundle-names.js") text = readFileSync(file, "utf8");
     else {
         text = git("show", `${commit}:src/ui/${path.replace(".injector.js", ".js")}`);
         mkdirSync(dirname(file), { recursive: true });

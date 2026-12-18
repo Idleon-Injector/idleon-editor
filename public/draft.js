@@ -1,23 +1,13 @@
-// What the player changed but hasn't saved yet: values by the game's own path ("StampLevel[0][3]"), over the save as
-// it was read. Nothing here talks to a server; `fieldsToWrite` gives what to send.
-
-/* The game's name for a list, and the key it has in the save. `json`: the save keeps it as JSON text. A list joins
-   once a page that uses it was checked. */
-const ROOTS = {
-    StampLevel: { key: "StampLv" },
-    StampLevelMAX: { key: "StampLvM" },
-    Compass: { key: "Compass", json: true },
-    OptionsListAccount: { key: "OptLacc" },
-};
-/* Account options that mark or lock an account: the game's flag state, and the newest version that loaded the save. */
-const NEVER = new Set(["OptionsListAccount.26", "OptionsListAccount.241"]);
+// What the player changed but hasn't saved yet: values by their place in the save ("StampLv[0][3]"), over the save as it
+// was read. The pages ask by the game's own path ("StampLevel[0][3]"); save-map.js says where that lives. Nothing here
+// talks to a server; `fieldsToWrite` gives what to send.
+import { GROWS, LETTERS, NEVER, OTHER_CHARACTER, PLACES } from "./save-map.js";
 
 const steps = (path) =>
     String(path)
-        .replace(/^gga\./, "")
         .split(/[.[\]]+/)
         .filter(Boolean);
-const rootOf = (path) => steps(path)[0];
+const place = (key, way) => key + way.map((step) => `[${step}]`).join("");
 
 /* ---------- The save's own value format ---------- */
 const isList = (fields) => "length" in fields && Object.keys(fields).every((key) => key === "length" || /^\d+$/.test(key));
@@ -34,16 +24,22 @@ export function plain(raw) {
     }
     return "nullValue" in raw ? null : Object.values(raw)[0];
 }
-function rawOf(value) {
+/** The other way round. A list inside something becomes the game's numbered map, as the server takes no list in a list. */
+function rawOf(value, inside = true) {
     if (typeof value === "number")
         return Number.isSafeInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
     if (typeof value === "string") return { stringValue: value };
     if (typeof value === "boolean") return { booleanValue: value };
+    if (Array.isArray(value) && !inside) return { arrayValue: { values: value.map((entry) => rawOf(entry)) } };
+    if (Array.isArray(value))
+        return { mapValue: { fields: { ...value.map((entry) => rawOf(entry)), length: rawOf(value.length) } } };
+    if (value && typeof value === "object")
+        return { mapValue: { fields: Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, rawOf(entry)])) } };
     throw new Error("The editor can't save this kind of value yet.");
 }
 /** `raw` with `value` at `way`; everything beside it stays exactly as the game wrote it. */
 function patched(raw, [step, ...rest], value) {
-    if (step === undefined) return rawOf(value);
+    if (step === undefined) return rawOf(value, !raw?.arrayValue);
     if (raw.arrayValue) {
         const values = [...raw.arrayValue.values];
         values[step] = patched(values[step], rest, value);
@@ -52,15 +48,16 @@ function patched(raw, [step, ...rest], value) {
     const { fields } = raw.mapValue;
     return { mapValue: { fields: { ...fields, [step]: patched(fields[step], rest, value) } } };
 }
-function put(data, way, value) {
-    const last = way.at(-1);
-    const holder = way.slice(0, -1).reduce((at, step) => at[step], data);
-    holder[last] = structuredClone(value);
-}
+const isJson = (raw) => /^\s*[[{]/.test(raw?.stringValue ?? "");
 const at = (data, way) => way.reduce((value, step) => value?.[step], data);
+function put(data, way, value) {
+    if (!way.length) return value;
+    way.slice(0, -1).reduce((holder, step) => holder[step], data)[way.at(-1)] = value;
+    return data;
+}
 
 /* ---------- Same or not ---------- */
-/* A list of names (which stamps are exalted) is a set to the game: its order says nothing. */
+/* A list of names (which stamps are exalted) is a set to the game, and so is a text of letters: order says nothing. */
 const isNames = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
 const sorted = (value) => {
     if (isNames(value)) return [...value].sort();
@@ -72,43 +69,84 @@ const sorted = (value) => {
 /** The game reads "3" and 3 as one number, so the two are the same value. */
 export const same = (a, b) =>
     a !== null && typeof a === "object" ? JSON.stringify(sorted(a)) === JSON.stringify(sorted(b)) : String(a) === String(b);
+const sameAt = (path, a, b) => (LETTERS.has(path) ? same([...String(a)], [...String(b)]) : same(a, b));
 
 /* ---------- The draft ---------- */
 let save;
-let originals = {};
-let changes = {}; // path -> { from, to }
+let originals = {}; // key -> the value as it was read
+let current = {}; // key -> the value with the changes in it
+let changes = {}; // place -> { from, to }
 let touched;
 let asSaved = false;
+let who = 0;
+let sawCharacter = false;
 
-function original(root) {
-    const entry = ROOTS[root];
-    if (!entry) throw new Error(`The editor doesn't know "${root}" yet.`);
-    if (!(root in originals)) {
-        const raw = save.fields[entry.key];
-        originals[root] = entry.json && raw ? JSON.parse(raw.stringValue) : plain(raw);
+function original(key) {
+    if (!(key in originals)) {
+        const raw = save.fields[key];
+        originals[key] = isJson(raw) ? JSON.parse(raw.stringValue) : plain(raw);
     }
-    return originals[root];
+    return originals[key];
 }
-const clean = (path) => {
-    const [root, ...way] = steps(path);
-    return root + way.map((step) => `[${step}]`).join("");
+function withChanges(key) {
+    if (!(key in current)) {
+        current[key] = structuredClone(original(key));
+        for (const [path, { to }] of Object.entries(changes)) {
+            const [other, ...way] = steps(path);
+            if (other === key) current[key] = put(current[key], way, structuredClone(to));
+        }
+    }
+    return current[key];
+}
+const valueOf = (key) => (asSaved ? original(key) : withChanges(key));
+
+/** The game's path as its steps, and whose values it means. */
+function resolve(path) {
+    let [root, ...way] = steps(path).filter((step) => step !== "h" && step !== "gga");
+    let character = who;
+    if (root === "PlayerDATABASE") {
+        const [name, field, ...rest] = way;
+        character = save.names.indexOf(name);
+        if (character < 0) throw new Error(`There is no character named ${name}.`);
+        [root, ...way] = [...(OTHER_CHARACTER[field] ?? field ?? "").split("."), ...rest];
+    }
+    return { all: [root, ...way], character };
+}
+const keyOf = (key, character) => {
+    if (!key.endsWith("#")) return key;
+    sawCharacter = true;
+    return key.replace("#", `_${character}`);
 };
+/** Where a path lives in the save: the key and the steps in it. Undefined for one the save splits over several keys. */
+function find({ all, character }) {
+    for (let length = all.length; length; length--) {
+        const entry = PLACES.get(all.slice(0, length).join("."));
+        if (entry) return { key: keyOf(entry[0], character), way: [...entry.slice(1), ...all.slice(length)] };
+    }
+    return undefined;
+}
 
 /** Starts over on a save just read. Changes kept from before go on top of it; the ones it already holds drop out. */
 export function openDraft(read, kept = {}) {
     save = read;
     originals = {};
+    current = {};
     changes = {};
-    for (const [path, { from, to }] of Object.entries(kept)) {
-        const now = at(original(rootOf(path)), steps(path).slice(1));
-        if (now === undefined) continue;
+    for (const [path, { from, to, raw }] of Object.entries(kept)) {
+        const [key, ...way] = steps(path);
+        const now = at(original(key), way);
+        const holder = at(original(key), way.slice(0, -1));
+        // Its place is gone: the game rebuilt that part since.
+        if (now === undefined && !(from === undefined && holder && typeof holder === "object")) continue;
         // What was added to and taken off a list of names, not the whole list: the game may have changed it since.
-        const next = isNames(now) && isNames(from) && isNames(to)
-            ? [...new Set([...now, ...to.filter((name) => !from.includes(name))])].filter(
-                  (name) => to.includes(name) || !from.includes(name),
-              )
-            : to;
-        if (!same(now, next)) changes[path] = { from: now, to: next };
+        const merge = (was, wanted, held) =>
+            [...new Set([...held, ...wanted.filter((name) => !was.includes(name))])].filter(
+                (name) => wanted.includes(name) || !was.includes(name),
+            );
+        let next = to;
+        if (LETTERS.has(path)) next = merge([...String(from)], [...String(to)], [...String(now)]).join("");
+        else if (isNames(now) && isNames(from) && isNames(to)) next = merge(from, to, now);
+        if (!sameAt(path, now, next)) changes[path] = { from: now, to: next, ...(raw && { raw }) };
     }
 }
 export const draftChanges = () => changes;
@@ -122,32 +160,82 @@ export async function withoutChanges(task) {
         asSaved = false;
     }
 }
+/** Runs `task` as the game would with that character in play. Resolves to whether it asked for anything of theirs. */
+export async function asCharacter(character, task) {
+    const before = [who, sawCharacter];
+    [who, sawCharacter] = [character, false];
+    try {
+        await task();
+        return sawCharacter;
+    } finally {
+        [who, sawCharacter] = before;
+    }
+}
+export const nameInPlay = () => {
+    sawCharacter = true;
+    return save.names[who];
+};
+export const names = () => save.names;
+/** The account's pets, by number: their level (1 is the second, better bonus). Kept by the server, not the save. */
+export const pets = () => save.pets ?? {};
+
 export function readValue(path) {
-    const [root, ...way] = steps(path);
-    const data = structuredClone(original(root));
-    if (!asSaved)
-        for (const [changed, { to }] of Object.entries(changes)) {
-            const [other, ...where] = steps(changed);
-            if (other === root) put(data, where, to);
-        }
-    return at(data, way);
+    const asked = resolve(path);
+    const place = find(asked);
+    let value = place && structuredClone(at(valueOf(place.key), place.way));
+    // The parts of it the save keeps under other keys.
+    const prefix = `${asked.all.join(".")}.`;
+    for (const [part, [key, ...way]] of PLACES) {
+        if (!part.startsWith(prefix)) continue;
+        const inside = steps(part.slice(prefix.length));
+        value ??= [];
+        let holder = value;
+        for (const step of inside.slice(0, -1)) holder = holder[step] ??= /^\d+$/.test(step) ? [] : {};
+        const held = structuredClone(at(valueOf(keyOf(key, asked.character)), way));
+        if (held !== undefined) holder[inside.at(-1)] = held;
+    }
+    if (value === undefined && !place) throw new Error(`The editor doesn't know "${path}" yet.`);
+    return value;
 }
 export function writeValue(path, value) {
-    path = clean(path);
-    const [root, ...way] = steps(path);
-    if (NEVER.has(steps(path).join(".")) || !way.length) throw new Error("The editor never changes this value.");
-    const from = at(original(root), way);
-    // A key the save doesn't have came with a later game version than the one that saved it.
-    if (from === undefined || from === null) throw new Error("Not in your save yet. Open the newest Idleon once, then try again.");
+    const { key, way } = find(resolve(path)) ?? {};
+    if (!key) throw new Error(`The editor doesn't know "${path}" yet.`);
+    path = place(key, way);
+    if (NEVER.has(path)) throw new Error("The editor never changes this value.");
+    const from = at(original(key), way);
+    const holder = at(withChanges(key), way.slice(0, -1));
+    const isNew = from === undefined || from === null;
+    // Nothing where the save has nothing is no change (a bag added here, then taken off again).
+    if (isNew && value === undefined) return drop(path);
+    // A new name in one of the game's records is fine (a first card of a monster). A longer list isn't: that came with a
+    // later game version than the one that saved it. Except the chest, which the game itself makes longer.
+    const grows = GROWS.has(key) && way.length === 1 && Array.isArray(holder) && Number(way[0]) === holder.length;
+    if (isNew && !grows && (!way.length || !holder || typeof holder !== "object" || Array.isArray(holder)))
+        throw new Error(
+            /_\d+$/.test(key)
+                ? `Not in your save yet. Play ${save.names[Number(key.split("_").pop())]} once, then try again.`
+                : "Not in your save yet. Open Idleon once, then try again.",
+        );
     if (typeof value === "number" && !Number.isFinite(value)) throw new Error("That isn't a number.");
     if (typeof from === "string" && typeof value === "number") value = String(value);
-    if ((typeof from === "object") !== (typeof value === "object")) throw new Error("This value has another form in your save.");
-    if (typeof from === "object" && !(ROOTS[root].json && Array.isArray(value))) throw new Error("The editor can't save this kind of value yet.");
+    if (!isNew && (typeof from === "object") !== (typeof value === "object"))
+        throw new Error("This value has another form in your save.");
+    if (Array.isArray(from) && !isNames(from) && !isJson(save.fields[key]) && value.length !== from.length)
+        throw new Error("This list has another length in your save.");
+    // A whole list only when it's a list of names (hats on the rack): a name more or less, never a list of values.
+    if (!way.length && typeof value === "object" && !(isNames(from) && isNames(value)))
+        throw new Error("The editor never replaces a whole list.");
     touched?.add(path);
-    if (same(from, value)) delete changes[path];
-    else changes[path] = { from, to: structuredClone(value) };
+    if (!isNew && sameAt(path, from, value)) return drop(path);
+    changes[path] = { from, to: structuredClone(value) };
+    current[key] = put(withChanges(key), way, structuredClone(value));
 }
-/** Notes every path written while `task` runs. */
+function drop(path) {
+    if (!(path in changes)) return;
+    delete changes[path];
+    delete current[steps(path)[0]];
+}
+/** Notes every place written while `task` runs. */
 export async function pathsOf(task) {
     const before = touched;
     touched = new Set();
@@ -158,22 +246,66 @@ export async function pathsOf(task) {
         touched = before;
     }
 }
-export const putBackPaths = (paths) => paths.forEach((path) => delete changes[path]);
-/** A list of names holds many rows' changes, so one row alone can't put it back. */
-export const isShared = (path) => isNames(at(original(rootOf(path)), steps(path).slice(1)));
+export const putBackPaths = (paths) => paths.forEach(drop);
+/** A raw value with the raw `leaf` put at `way`. */
+function withLeaf(raw, [step, ...rest], leaf) {
+    if (step === undefined) return leaf;
+    if (raw.arrayValue) {
+        const values = [...raw.arrayValue.values];
+        values[step] = withLeaf(values[step], rest, leaf);
+        return { arrayValue: { values } };
+    }
+    const { fields } = raw.mapValue;
+    return { mapValue: { fields: { ...fields, [step]: withLeaf(fields[step], rest, leaf) } } };
+}
+const rawAt = (raw, way) => way.reduce((at, step) => at?.arrayValue?.values[step] ?? at?.mapValue?.fields[step], raw);
+/**
+ * A backup's values over the save: each key as the backup has it, except what is never written (`never(key)`, and the
+ * game's own marks inside a key, which keep the save's), and the packs received, which only ever add up. Gives the
+ * keys it changed. Changes made before to those keys give way to it.
+ */
+export function restore(fields, never) {
+    const keys = [];
+    for (const [key, backup] of Object.entries(fields)) {
+        if (never(key) || !(key in save.fields) || !backup || typeof backup !== "object") continue;
+        const json = isJson(save.fields[key]);
+        const kind = (raw) => Object.keys(raw)[0]?.replace(/^(integer|double)Value$/, "number");
+        if (json !== isJson(backup) || kind(backup) !== kind(save.fields[key])) continue;
+        let raw = backup;
+        for (const path of NEVER) {
+            const [own, ...way] = steps(path);
+            if (own === key && rawAt(raw, way) !== undefined) raw = withLeaf(raw, way, rawAt(save.fields[key], way));
+        }
+        let to = json ? JSON.parse(raw.stringValue) : plain(raw);
+        for (const path of Object.keys(changes)) if (steps(path)[0] === key) delete changes[path];
+        delete current[key];
+        if (same(to, original(key))) continue;
+        changes[key] = { from: original(key), to, ...(raw && !json && { raw }) };
+        keys.push(key);
+    }
+    return keys;
+}
+/** Gives a way back to the draft as it is now: a change of many values that fails part way puts them all back. */
+export function snapshot() {
+    const before = { ...changes };
+    return () => {
+        changes = before;
+        current = {};
+    };
+}
+/** One value that holds many rows' changes (a list of names, a text of letters), so one row alone can't put it back. */
+export const isShared = (path) => {
+    const [key, ...way] = steps(path);
+    return LETTERS.has(path) || Array.isArray(at(original(key), way));
+};
 
 /** The save's keys that change, each whole and in the format the game wrote it. */
 export function fieldsToWrite() {
     const fields = {};
-    for (const root of new Set(Object.keys(changes).map(rootOf))) {
-        const { key, json } = ROOTS[root];
-        if (json) {
-            fields[key] = { stringValue: JSON.stringify(readValue(root)) };
-            continue;
-        }
-        fields[key] = Object.entries(changes)
-            .filter(([path]) => rootOf(path) === root)
-            .reduce((raw, [path, { to }]) => patched(raw, steps(path).slice(1), to), save.fields[key]);
+    for (const [path, { to }] of Object.entries(changes)) {
+        const [key, ...way] = steps(path);
+        if (isJson(save.fields[key])) fields[key] ??= { stringValue: JSON.stringify(withChanges(key)) };
+        else fields[key] = changes[path].raw ?? patched(fields[key] ?? save.fields[key], way, to);
     }
     return fields;
 }

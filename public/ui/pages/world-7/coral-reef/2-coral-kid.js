@@ -1,0 +1,174 @@
+import van from "../../../vendor/van-1.6.0.js";
+import { definePage } from "../../../menu/menuModel.js";
+import { readCList, readGgaEntries } from "../../../services/api.js";
+import { toIndexedArray } from "../../../utils/index.js";
+import { SimpleNumberRow } from "../../../components/views/account/SimpleNumberRow.js";
+import { useAccountLoad } from "../../../components/views/account/accountLoadPolicy.js";
+import {
+    bonusText,
+    createStaticRowReconciler,
+    getOrCreateState,
+    toInt,
+    writeManyVerified,
+} from "../../../components/views/account/accountShared.js";
+import { RefreshButton } from "../../../components/views/account/components/AccountPageChrome.js";
+import { AccountToggleRow } from "../../../components/views/account/components/AccountToggleRow.js";
+import { AccountSection } from "../../../components/views/account/components/AccountSection.js";
+import { RowTitles } from "../../../components/views/account/components/AccountRow.js";
+import { PersistentAccountListPage } from "../../../components/views/account/components/PersistentAccountListPage.js";
+import { ListPanel } from "../../../components/views/account/tabShared.js";
+
+const { div, span } = van.tags;
+
+const UNLOCK_OPTION_KEYS = [426, 433];
+const CORAL_KID_FIELDS = [
+    { index: 427, name: "Divinity XP Bonus Level", descriptionIndex: 0 },
+    { index: 428, name: "Max Blessing Level", descriptionIndex: 1 },
+    { index: 429, name: "God Rank Class XP Level", descriptionIndex: 2 },
+    { index: 430, name: "Divinity Minor Link Bonus Level", descriptionIndex: 3 },
+    { index: 431, name: "Divinity Pts Coral Reef Bonus Level", descriptionIndex: 4 },
+    { index: 432, name: "Daily Coral Reef Bonus Level", descriptionIndex: 5 },
+];
+const SINGULARITY_FIELDS = [
+    { index: 616, name: "Singularity Transmute Level", description: "Boosts Divinity PTS gain" },
+    {
+        index: 617,
+        name: "Transmute Base Value Level",
+        description: "Base value for transmuting Divinity PTS into Singularity Spirals",
+    },
+    { index: 618, name: "Divinity EXP Multiplier", description: "Divinity EXP gain multiplier" },
+    { index: 619, name: "Universal Time Elapsed Efficiency", description: "Universal Time Elapsed efficiency" },
+    { index: 620, name: "Lumi Gain Rate Multiplier", description: "+5% Lumi gain rate per level" },
+    { index: 621, name: "God Rank Damage Multiplier", description: "Increases God Rank damage" },
+];
+const UnlockRow = ({ unlockedState }) => {
+    const writeToggle = async (enabled) => {
+        const nextValue = enabled ? 1 : 0;
+        await writeManyVerified(
+            UNLOCK_OPTION_KEYS.map((index) => ({ path: `OptionsListAccount[${index}]`, value: nextValue }))
+        );
+        unlockedState.val = nextValue;
+    };
+
+    return AccountToggleRow({
+        info: span({ class: "account-row__name" }, "Coral Kid"),
+        words: ["Unlocked", "Locked"],
+        name: "Coral Kid",
+        checked: () => Boolean(unlockedState.val),
+        write: writeToggle,
+    });
+};
+
+const CoralKidLevelRow = ({ entry, levelState }) => SimpleNumberRow({ entry, valueState: levelState });
+
+const buildCoralKidEntries = (rawOptions, rawDescriptions) =>
+    CORAL_KID_FIELDS.map((field) => {
+        const bonus = bonusText(rawDescriptions?.[field.descriptionIndex]);
+
+        return {
+            ...field,
+            key: String(field.index),
+            path: `OptionsListAccount[${field.index}]`,
+            info: RowTitles({ bonus, name: field.name }),
+            showIndex: false,
+            level: toInt(rawOptions[String(field.index)] ?? 0, { min: 0 }),
+        };
+    });
+
+const buildSingularityEntries = (rawOptions) =>
+    SINGULARITY_FIELDS.map((field) => ({
+        ...field,
+        key: String(field.index),
+        path: `OptionsListAccount[${field.index}]`,
+        info: RowTitles({ bonus: field.description, name: field.name }),
+        showIndex: false,
+        level: toInt(rawOptions[String(field.index)] ?? 0, { min: 0 }),
+    }));
+
+const CoralKidTab = () => {
+    const { loading, error, run } = useAccountLoad({ label: "Coral Kid" });
+    const entries = van.state([]);
+    const unlockedState = van.state(0);
+    const levelStates = new Map();
+    const singularityLevelStates = new Map();
+    const listNode = div();
+    const singularityListNode = div();
+    const reconcileRows = createStaticRowReconciler(listNode);
+    const reconcileSingularityRows = createStaticRowReconciler(singularityListNode);
+
+    const load = async () =>
+        run(async () => {
+            const optionKeys = [
+                ...UNLOCK_OPTION_KEYS,
+                ...CORAL_KID_FIELDS.map((field) => field.index),
+                ...SINGULARITY_FIELDS.map((field) => field.index),
+            ].map(String);
+            const [rawOptions, rawDescriptions] = await Promise.all([
+                readGgaEntries("OptionsListAccount", optionKeys),
+                readCList("Spelunky[25]"),
+            ]);
+            unlockedState.val = UNLOCK_OPTION_KEYS.every((index) => Number(rawOptions[String(index)] ?? 0) === 1)
+                ? 1
+                : 0;
+            entries.val = buildCoralKidEntries(rawOptions, toIndexedArray(rawDescriptions ?? []));
+            const singularityEntries = buildSingularityEntries(rawOptions);
+            reconcileRows(entries.val.map((entry) => entry.key).join("|"), () =>
+                entries.val.map((entry) =>
+                    CoralKidLevelRow({
+                        entry,
+                        levelState: getOrCreateState(levelStates, entry.index),
+                    })
+                )
+            );
+
+            for (const entry of entries.val) {
+                getOrCreateState(levelStates, entry.index).val = entry.level;
+            }
+
+            reconcileSingularityRows(singularityEntries.map((entry) => entry.key).join("|"), () =>
+                singularityEntries.map((entry) =>
+                    CoralKidLevelRow({
+                        entry,
+                        levelState: getOrCreateState(singularityLevelStates, entry.index),
+                    })
+                )
+            );
+            for (const entry of singularityEntries) {
+                getOrCreateState(singularityLevelStates, entry.index).val = entry.level;
+            }
+        });
+
+    load();
+
+    return PersistentAccountListPage({
+        rootClass: "tab-container scroll-container",
+        title: "Coral Kid",
+        description: "Coral Kid's unlock and his upgrade levels.",
+        actions: RefreshButton({ onRefresh: load, disabled: () => loading.val }),
+        state: { loading, error },
+        loadingText: "Reading Coral Kid",
+        errorTitle: "Couldn't read Coral Kid",
+        initialWrapperClass: "account-list",
+        body: div(
+            { class: "account-list account-list--tabbed" },
+            ListPanel({
+                setAll: { word: (n) => (n === 1 ? "upgrade" : "upgrades") },
+                body: [
+                    AccountSection({ title: "Unlock", body: UnlockRow({ unlockedState }) }),
+                    AccountSection({ title: "Upgrades", body: listNode }),
+                    AccountSection({ title: "Singularity", body: singularityListNode }),
+                ],
+            })
+        ),
+    });
+};
+
+export default definePage({
+    id: "w7.coralreef.coralkid",
+    world: 7,
+    system: "Coral Reef",
+    tab: "Coral Kid",
+    description: "Coral Kid unlocks and upgrade levels.",
+    keywords: ["Coral Kid"],
+    component: CoralKidTab,
+});

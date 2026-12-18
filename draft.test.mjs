@@ -1,7 +1,7 @@
 // node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { draftChanges, fieldsToWrite, openDraft, putBackPaths, readValue, writeValue } from "./public/draft.js";
+import { asCharacter, draftChanges, fieldsToWrite, openDraft, putBackPaths, readValue, restore, writeValue } from "./public/draft.js";
 import { gga, ggaMany } from "./public/ui/services/api.js";
 
 const int = (value) => ({ integerValue: String(value) });
@@ -10,7 +10,17 @@ const row = (...values) => ({
     mapValue: { fields: { ...Object.fromEntries(values.map((value, i) => [i, int(value)])), length: int(values.length) } },
 });
 const save = (names = []) => ({
+    names: ["Anna", "Ben"],
     fields: {
+        StatueLevels_0: { arrayValue: { values: [row(3, 100), row(4, 200)] } },
+        StatueLevels_1: { arrayValue: { values: [row(30, 1000), row(40, 2000)] } },
+        Lv0_1: { arrayValue: { values: [int(7), int(8)] } },
+        Cards0: { stringValue: '{"mushG":5}' },
+        CardEquip_1: { arrayValue: { values: [{ stringValue: "mushG" }] } },
+        POu_1: { arrayValue: { values: [int(1), int(2)] } },
+        CauldUpgLVs: { arrayValue: { values: Array.from({ length: 16 }, (_, i) => int(i)) } },
+        CauldronInfo: { arrayValue: { values: [row(1, 2), row(3)] } },
+        Money_0: int(55),
         StampLv: { arrayValue: { values: [row(5, 10), row(1)] } },
         StampLvM: { arrayValue: { values: [row(20, 10), row(5)] } },
         Compass: { stringValue: JSON.stringify([[0, 1], [], [], [], names, 7.5]) },
@@ -45,7 +55,7 @@ test("a value put back is no change, whatever order a list of names is in", () =
     writeValue("OptionsListAccount[250]", 3);
     assert.deepEqual(draftChanges(), {});
     writeValue("StampLevelMAX[0][0]", 10);
-    putBackPaths(["StampLevelMAX[0][0]"]);
+    putBackPaths(["StampLvM[0][0]"]);
     assert.deepEqual(fieldsToWrite(), {});
 });
 
@@ -71,7 +81,9 @@ test("refuses what it must never change or can't write", async () => {
         ["StampLevel[0][9]", 1],
         ["StampLevel[0][0]", NaN],
         ["StampLevel[0][0]", Infinity],
-        ["StampLevel[0]", [1, 2]],
+        ["StampLevel[0]", [1, 2, 3]],
+        ["Cards[0]", {}],
+        ["CustomLists[0]", 1],
         ["StampLevel[0][0]", [1]],
         ["ServerGems", 1],
     ];
@@ -85,4 +97,65 @@ test("a page's write is refused when the value isn't what the page read", async 
     assert.equal(ok, false);
     assert.equal(results[0].error, "changed since");
     assert.deepEqual(draftChanges(), {});
+});
+
+test("a character's values go to that character, also by name", async () => {
+    openDraft(save());
+    assert.equal(await asCharacter(1, async () => writeValue("StatueLevels[1][0]", 41)), true);
+    assert.equal(await asCharacter(0, async () => writeValue("StampLevel[0][0]", 6)), false);
+    writeValue("PlayerDATABASE.h[Ben].h.Lv0[0]", 9);
+    writeValue("Money", 60);
+    assert.deepEqual(Object.keys(draftChanges()), ["StatueLevels_1[1][0]", "StampLv[0][0]", "Lv0_1[0]", "Money_0"]);
+    assert.deepEqual(fieldsToWrite().Money_0, int(60));
+    assert.throws(() => readValue("PlayerDATABASE.h[Nobody].h.Lv0"));
+});
+
+test("reads and writes what the save splits over several keys", async () => {
+    openDraft(save());
+    await asCharacter(1, async () => {
+        assert.deepEqual(readValue("Cards[2]"), ["mushG"]);
+        assert.equal(readValue("PostOfficeInfo[3]")[1][0], 2);
+        writeValue("PostOfficeInfo[3][1][0]", 20);
+    });
+    assert.deepEqual(readValue("CauldronInfo[1]"), [3]);
+    assert.equal(readValue("CauldronInfo")[8][2][3][1], 11);
+    writeValue("CauldronInfo[8][2][3][1]", 99);
+    writeValue("Cards[0].h.frogG", 2); // a first card of a monster
+    assert.deepEqual(Object.keys(draftChanges()), ["POu_1[1]", "CauldUpgLVs[11]", "Cards0[frogG]"]);
+    const fields = fieldsToWrite();
+    assert.equal(fields.Cards0.stringValue, '{"mushG":5,"frogG":2}');
+    assert.deepEqual(fields.POu_1.arrayValue.values, [int(1), int(20)]);
+    const kept = structuredClone(draftChanges());
+    openDraft(save(), kept);
+    assert.deepEqual(draftChanges(), kept);
+});
+
+test("puts a backup back as it was, but not the game's own marks, packs included", () => {
+    const now = save();
+    now.fields.BundlesReceived = { stringValue: '{"bun_a":1}' };
+    now.fields.bun_a = int(1);
+    openDraft(now);
+    writeValue("Money", 99);
+    const old = structuredClone(now.fields);
+    old.Money_0 = { doubleValue: 12.5 };
+    old.OptLacc.arrayValue.values[3] = int(7);
+    old.OptLacc.arrayValue.values[26] = int(0);
+    old.OptLacc.arrayValue.values[241] = int(0);
+    old.BundlesReceived = { stringValue: '{"bon_a":1}' };
+    old.bun_a = int(0);
+    old.Nope = int(1);
+    old.Cards0 = int(3); // another kind of value: left alone
+    const keys = restore(old, (key) => /^bun_/.test(key));
+    assert.deepEqual(keys.sort(), ["BundlesReceived", "Money_0", "OptLacc"]);
+    const fields = fieldsToWrite();
+    assert.deepEqual(fields.Money_0, { doubleValue: 12.5 });
+    assert.deepEqual(fields.OptLacc.arrayValue.values[3], int(7));
+    assert.deepEqual(fields.OptLacc.arrayValue.values[26], { doubleValue: 1.5 });
+    assert.deepEqual(fields.OptLacc.arrayValue.values[241], { doubleValue: 1.5 });
+    assert.deepEqual(JSON.parse(fields.BundlesReceived.stringValue), { bon_a: 1 });
+    assert.equal("bun_a" in fields || "Nope" in fields || "Cards0" in fields, false);
+    writeValue("OptionsListAccount[4]", 9);
+    assert.equal(fieldsToWrite().OptLacc.arrayValue.values[4].integerValue, "9");
+    putBackPaths(keys);
+    assert.deepEqual(Object.keys(draftChanges()).filter((path) => !path.startsWith("OptLacc[")), []);
 });

@@ -75,7 +75,14 @@
 [hidden] {
     display: none !important;
 }
+/*
+ * The page scrolls inside the body, and the body ends where the bar under the thumb begins. A scroller that fills the
+ * screen is taken as the page's own and hides the address bar in a swipe, which shook the bar loose (Chromite, Android).
+ * Ending above the bar, it never is: the address bar stays, and the bar can't move (Lumi's pick, 2026-12-18).
+ */
 html {
+    height: 100%;
+    overflow: hidden;
     background: var(--c-void);
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -88,7 +95,9 @@ body {
     font-variant-numeric: lining-nums tabular-nums;
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
-    overscroll-behavior-y: none;
+    height: calc(100% - var(--dock, 0px));
+    overflow-y: auto;
+    overscroll-behavior: none;
 }
 h1,
 h2,
@@ -153,7 +162,7 @@ small {
 #main {
     position: relative;
     min-height: 100dvh;
-    padding: 0 var(--side) calc(var(--dock, 0px) + 20px);
+    padding: 0 var(--side) 20px;
     padding-left: max(var(--side), env(safe-area-inset-left));
     padding-right: max(var(--side), env(safe-area-inset-right));
 }
@@ -302,6 +311,41 @@ h1 {
     border-radius: var(--radius) var(--radius) 0 0;
     background: var(--c-panel);
 }
+/* Only the tabs stay (Lumi, 2026-12-18): the tray and its tools scroll away with the list, so a phone keeps its room.
+   With tabs the head steps out of the way and the tabs stick, the void drawn above them as a shadow. */
+.head:not(:has(.tabs)) {
+    position: static;
+}
+.head:has(.tabs),
+.head:has(.tabs) > .head__in {
+    display: contents;
+}
+.head .tabs {
+    position: sticky;
+    top: max(8px, env(safe-area-inset-top));
+    z-index: 3;
+    margin: 7px -1px 0;
+    border: 1px solid var(--c-border);
+    border-bottom: 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+    background: var(--c-panel);
+    box-shadow: 0 calc(-1 * max(8px, env(safe-area-inset-top))) 0 var(--c-void);
+    container-type: scroll-state;
+}
+/* Stuck, the tray it ran into is gone: the open tab becomes a whole pill. */
+@container scroll-state(stuck: top) {
+    .tabs .tabs__open {
+        bottom: 6px;
+        border-radius: 10px;
+    }
+    .tabs .tabs__open::before,
+    .tabs .tabs__open::after {
+        display: none;
+    }
+    .tabs .tab {
+        margin-bottom: 6px;
+    }
+}
 
 /* ---------- Tabs: the open one runs down into its tray ---------- */
 .tabs {
@@ -402,11 +446,12 @@ h1 {
 .tools {
     display: flex;
     flex: none;
-    gap: 2px;
+    gap: 6px;
 }
 .tool {
     height: 44px;
     padding: 0 14px;
+    border-radius: 10px;
     background: var(--c-well);
     box-shadow: var(--shadow-tool);
     font-size: 0.9375rem;
@@ -418,15 +463,9 @@ h1 {
         background-color 150ms var(--ease),
         color 150ms var(--ease);
 }
-.tools .tool:first-child {
-    border-radius: 10px 0 0 10px;
-}
-.tools .tool:last-child,
-.tools .tool:has(+ [hidden]) {
-    border-radius: 0 10px 10px 0;
-}
-.tools .tool:first-child:last-child,
-.tools .tool:first-child:has(+ [hidden]) {
+/* Side by side, each tool is its own round button: a strip's square seams read as cut off on a phone (Lumi, 2026-12-18). */
+.tools .tool,
+.tabbed-list__tool-group .tool {
     border-radius: 10px;
 }
 .tool:disabled {
@@ -549,6 +588,14 @@ h1 {
     font-size: 0.875rem;
     font-weight: 500;
     transition: background-color 150ms var(--ease);
+}
+.row__act--word {
+    width: auto;
+    padding-inline: 4px;
+}
+.row__act--word span {
+    width: auto;
+    padding-inline: 16px;
 }
 .is-open .row__act--max span {
     background: #353060;
@@ -862,6 +909,9 @@ h1 {
 }
 
 .sheet {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 41;
     width: 100%;
     max-width: 480px;
     max-height: min(86dvh, 680px);
@@ -877,8 +927,15 @@ h1 {
 .sheet[open] {
     animation: rise 240ms var(--ease);
 }
-.sheet::backdrop {
+/* The page darkens under a sheet with a shade of our own: Chromite opens it without the top layer and draws no backdrop. */
+.sheet__shade {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
     background: rgba(4, 3, 8, 0.72);
+}
+.sheet::backdrop {
+    background: transparent;
 }
 .sheet h2 {
     padding: 12px 14px 10px;
@@ -1543,6 +1600,27 @@ a.btn {
     display: none;
 }
 
+/* A page coming in: its rows rise into place, and a slow read says so after a moment. */
+#pages > .is-arriving {
+    animation: arrive 180ms var(--ease);
+}
+@keyframes arrive {
+    from {
+        transform: translateY(8px);
+        opacity: 0;
+    }
+}
+.page__wait {
+    margin: 28px 4px;
+    color: var(--c-text-muted);
+    animation: pulse 0.9s 250ms ease-in-out infinite alternate backwards;
+}
+@keyframes pulse {
+    from {
+        opacity: 0;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -1552,3 +1630,752 @@ a.btn {
     }
 }
 
+
+/* ---------- The injector's own rows, on the phone ---------- */
+/* A row the page drew: its names, then what it holds. One number sits at the end like the editor's own rows; a row
+   of several (a statue's level, deposits, tier) puts them under its names, each with its label. */
+.row--own {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 8px 4px 8px 12px;
+}
+.row--own .row__names {
+    flex: 1 1 92px; /* with its controls and the Undo place, one line on a phone */
+    align-self: center;
+}
+.account-row__titles {
+    display: grid;
+    gap: 1px;
+}
+.account-row__bonus,
+.account-row__titles > :only-child {
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--c-text-body);
+    overflow-wrap: anywhere;
+}
+.account-row__name,
+.account-row__sub-label,
+.account-row__note {
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    color: var(--c-text-muted);
+}
+.account-row__titles > .account-row__name:only-child {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--c-text-body);
+}
+.account-row__warning {
+    font-size: 0.8125rem;
+    color: var(--c-warning);
+}
+.row__controls {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    max-width: 100%;
+}
+.row--own > .row__act {
+    width: 48px;
+}
+.row--own > .row__act:disabled {
+    display: none;
+}
+
+/* A number in a row: pressed, it goes to the bar under the thumb. */
+.cell {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    min-width: 72px;
+    min-height: 48px;
+    padding: 0 10px;
+    border-radius: 10px;
+    font-size: 1.0625rem;
+    font-weight: 500;
+    color: var(--c-text-main);
+    white-space: nowrap;
+    transition: background-color 150ms var(--ease);
+}
+.cell__value {
+    display: flex;
+    align-items: baseline;
+    margin: auto 0;
+}
+.cell b {
+    font-weight: 600;
+}
+.cell .cap,
+.row__fact .cap {
+    padding-left: 0.4ch;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--c-text-faint);
+}
+.cell:active:not(:disabled),
+.cell.is-open {
+    background: var(--c-well-hover);
+}
+.cell.is-changed b {
+    color: var(--c-accent);
+}
+.cell:disabled {
+    color: var(--c-text-muted);
+}
+.cell.pick b {
+    font-weight: 500;
+}
+.row__fact {
+    padding: 0 10px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+/* Several numbers: a strip under the names, one labelled box each. */
+.row--cells .row__names {
+    flex-basis: 100%;
+}
+.row--cells .row__controls {
+    flex: 1 1 100%;
+    justify-content: stretch;
+}
+.value-cells,
+.statue-cells {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+    gap: 4px;
+}
+.value-cell,
+.statue-cell {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 6px 4px 2px 8px;
+    border-radius: 10px;
+    background: var(--c-tray);
+}
+.value-cell__label,
+.statue-cell__label {
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--c-text-faint);
+}
+.value-cell .cell,
+.statue-cell .cell {
+    justify-content: flex-start;
+    min-width: 0;
+    min-height: 36px;
+    margin: 0 0 0 -8px;
+    padding: 0 8px;
+    font-size: 1rem;
+}
+.value-cell--empty {
+    background: none;
+}
+.value-cell--quiet .cell b,
+.statue-cell--quiet .cell b {
+    font-weight: 500;
+}
+/* The table heads say what the boxes say already. */
+.value-head,
+.statue-head,
+.account-row--head {
+    display: none;
+}
+
+/* A switch in a row: its word, then the switch. */
+.toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 8px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--c-text-main);
+    cursor: pointer;
+}
+.toggle span:empty {
+    display: none;
+}
+.toggle:has(.switch:disabled) {
+    color: var(--c-text-faint);
+    cursor: default;
+}
+.switch:disabled {
+    opacity: 0.45;
+}
+.account-write-feedback:empty {
+    display: none;
+}
+
+/* Why the page said no, in the row or tray it came from. */
+.row__wrong {
+    flex-basis: 100%;
+    order: 9;
+    margin: 0;
+    padding: 0 8px 4px 0;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    color: var(--c-danger);
+}
+.tray .row__wrong {
+    padding: 0;
+}
+
+/* ---------- The page top: points left, notices, a system's parts ---------- */
+.page__top {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+.page__top:empty,
+.page__top:has(> span[style]:only-child > div:empty:only-child) {
+    display: none;
+}
+.left,
+.amount-left {
+    margin: 0;
+    padding: 12px 16px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-panel);
+    font-size: 0.9375rem;
+    color: var(--c-text-muted);
+}
+.left b {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    color: var(--c-text-main);
+}
+.warn {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid rgba(255, 194, 77, 0.28);
+    border-radius: var(--radius);
+    background: rgba(255, 194, 77, 0.07);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    color: var(--c-text-body);
+}
+.warn .icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--c-warning);
+}
+.partsof {
+    display: flex;
+    gap: 6px;
+    margin: -4px 0 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+/* The parts share the line while they fit; past that the strip slides sideways. */
+.partsof button {
+    flex: 1 0 auto;
+    height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--c-border);
+    border-radius: 999px;
+    background: var(--c-panel);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    color: var(--c-text-muted);
+}
+.partsof button:active:not([aria-current]) {
+    background: var(--c-panel-hover);
+}
+.partsof [aria-current] {
+    border-color: var(--c-border-strong);
+    background: var(--c-here);
+    font-weight: 600;
+    color: var(--c-accent);
+}
+
+/* ---------- Tools of one tab, and steps for all ---------- */
+.tools__tab {
+    display: contents;
+}
+.tabbed-list__tool-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.tabbed-list__tool-label {
+    padding: 0 8px 0 4px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--c-text-muted);
+    white-space: nowrap;
+}
+.tabbed-list__tool-group .tool {
+    padding: 0 12px;
+}
+/* Many tools wrap: the words on top, the tools under them, left to right. */
+.tray:has(.tabbed-list__tool-group),
+.tray:has(.tools > :nth-child(4)) {
+    flex-wrap: wrap;
+}
+.tray:has(.tabbed-list__tool-group) .tools,
+.tray:has(.tools > :nth-child(4)) .tools {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    max-width: 100%;
+}
+
+/* ---------- The bar: big numbers and picks ---------- */
+.editor__suffixes {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 2px;
+    margin-top: 8px;
+}
+.editor__suffixes .tool:first-child {
+    border-radius: 10px 0 0 10px;
+}
+.editor__suffixes .tool:last-child {
+    border-radius: 0 10px 10px 0;
+}
+.editor__suffixes .tool {
+    padding: 0;
+}
+.editor__steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 4px 0 2px;
+}
+.editor__steps .tool {
+    flex: 1 1 auto;
+    border-radius: 10px;
+}
+.editor__steps [aria-checked="true"] {
+    background: var(--c-accent);
+    color: var(--c-accent-ink);
+}
+.editor.is-pick .editor__number {
+    display: none;
+}
+
+/* ---------- The sheet's list and search ---------- */
+.sheet__find {
+    width: 100%;
+    height: 48px;
+    margin: 0 0 8px;
+    padding: 0 14px;
+    border: 1px solid var(--c-border-strong);
+    border-radius: 12px;
+    background: var(--c-well);
+    font: inherit;
+    color: var(--c-text-main);
+}
+.sheet__list {
+    overflow-y: auto;
+}
+
+/* Searching on a page: rows that don't match step aside, and a group left with none goes too. */
+#pages .row.is-out {
+    display: none;
+}
+#pages .is-searched .panel:not(:has(.row:not(.is-out))) {
+    display: none;
+}
+
+/* ---------- One thumb: every row, box and tool of the injector's pages in the editor's own family ---------- */
+.amount-left {
+    display: block;
+}
+/* A row's name is the row's title, however the page wrapped it; what follows it is its quiet line. */
+.row--own .row__names .account-row__name:first-child {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--c-text-body);
+    overflow-wrap: anywhere;
+}
+.account-row__name-group {
+    display: grid;
+    gap: 1px;
+}
+.account-row__name-group > :not(:first-child),
+.row__badge {
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    color: var(--c-text-muted);
+}
+.row__badge:empty {
+    display: none;
+}
+/* A row whose name is a pick (a printer slot's item, a chip slot): the pick sits where a title sits. */
+.row__names > .cell {
+    justify-content: flex-start;
+    min-width: 0;
+    margin-left: -10px;
+    white-space: normal;
+    text-align: left;
+}
+/* A printer slot keeps its pick, its amount and its button on one line. */
+.printer-row .row__controls {
+    flex: none;
+}
+.printer-row__controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+.account-section__header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+.account-section__note {
+    font-weight: 400;
+}
+.trap-empty,
+.equinox-empty {
+    margin: 0;
+    padding: 4px 12px 12px;
+    font-size: 0.9375rem;
+    color: var(--c-text-muted);
+}
+
+/* A labelled box: the whole box is the press, not just its number, and it answers the touch. */
+.value-cell,
+.statue-cell {
+    position: relative;
+    transition: background-color 150ms var(--ease);
+}
+.value-cell .cell::after,
+.statue-cell .cell::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 10px;
+}
+.value-cell .cell:active,
+.value-cell .cell.is-open,
+.statue-cell .cell:active,
+.statue-cell .cell.is-open {
+    background: none;
+}
+.value-cell:has(> .cell:active:not(:disabled)),
+.value-cell:has(> .cell.is-open),
+.statue-cell:has(> .cell:active:not(:disabled)),
+.statue-cell:has(> .cell.is-open) {
+    background: var(--c-well-hover);
+}
+/* Four boxes to a line leave a long number little room. */
+.value-cells:has(> :nth-child(4)) .cell {
+    font-size: 0.9375rem;
+}
+/* A box with a switch takes the room its word and switch need; the number boxes share the rest. */
+.value-cells:has(> .value-cell--action .toggle) {
+    display: flex;
+}
+.value-cells:has(> .value-cell--action .toggle) > * {
+    flex: 1 1 0;
+    min-width: 68px;
+}
+.value-cells:has(> .value-cell--action .toggle) > .value-cell--action {
+    flex: none;
+    justify-content: center;
+    padding: 0 4px;
+}
+.value-cell--action .toggle {
+    padding: 0 6px;
+}
+
+/* A setting above the list (Slab's Missing only): a row of its own, its word, then the editor's switch. */
+.toggle-switch {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 0 14px 0 16px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-panel);
+    font-weight: 500;
+    color: var(--c-text-body);
+    cursor: pointer;
+}
+.toggle-switch .label {
+    flex: 1;
+    order: -1;
+}
+.toggle-switch .slider {
+    display: none;
+}
+.toggle-switch input {
+    position: relative;
+    flex: none;
+    width: 46px;
+    height: 28px;
+    margin: 0;
+    border-radius: 999px;
+    appearance: none;
+    -webkit-appearance: none;
+    background: var(--c-switch-off);
+    cursor: inherit;
+    transition: background-color 180ms var(--ease);
+}
+.toggle-switch input::before {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #cbc7e6;
+    transition: transform 180ms var(--ease);
+}
+.toggle-switch input:checked {
+    background: var(--c-switch-on);
+}
+.toggle-switch input:checked::before {
+    background: #fff;
+    transform: translateX(18px);
+}
+
+/* A pick above the list (Task Board's world): a row of its own, like the picker on a character's page. */
+.character-picker {
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-panel);
+}
+.character-picker__line {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 52px;
+    padding: 4px 16px;
+}
+.character-picker__label {
+    font-size: 0.9375rem;
+    color: var(--c-text-muted);
+}
+.character-picker__line .cell b {
+    font-weight: 600;
+}
+.character-picker__info {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.8125rem;
+    text-align: right;
+    color: var(--c-text-muted);
+}
+.row-opener {
+    min-height: 44px;
+    border-radius: 10px;
+}
+
+/* Tools of more than one kind (Set all, a tier for all): round tools that wrap, a kind's name on its own line. */
+.tray:has(.tabbed-list__tool-label) {
+    display: block;
+    padding: 4px 6px 6px;
+}
+.tray:has(.tabbed-list__tool-label) .tray__say {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding-left: 8px;
+}
+.tray:has(.tabbed-list__tool-label) .tray__undo {
+    height: 36px;
+}
+.tray:has(.tabbed-list__tool-label) .tools {
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.tray:has(.tabbed-list__tool-label) .tabbed-list__tool-group {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.tray .tabbed-list__tool-group:not(:has(> .tabbed-list__tool-label)) {
+    display: contents;
+}
+/* Single tools share the first line; each named kind follows on its own. */
+.tray:has(.tabbed-list__tool-label) .tabbed-list__tool-group:has(> .tabbed-list__tool-label) {
+    order: 1;
+}
+.tray:has(.tabbed-list__tool-label) .tabbed-list__tool-label {
+    flex-basis: 100%;
+    padding: 4px 8px 0;
+}
+.tray:has(.tabbed-list__tool-label) .tools .tool {
+    flex: 1 1 auto;
+    min-width: 44px;
+    padding: 0 10px;
+    border-radius: 10px;
+}
+
+/* Research's board: the game's squares, the panel's width on a phone (the injector's own look). */
+.research-grid-board-wrap {
+    overflow-x: auto;
+    margin: 4px;
+    padding: 18px 8px;
+    border-radius: 12px;
+    background: var(--c-tray);
+}
+.research-grid-board {
+    display: grid;
+    grid-template-columns: repeat(var(--research-columns), minmax(0, 30px));
+    grid-auto-rows: 28px;
+    gap: 2px;
+    justify-content: center;
+}
+.research-grid-tile {
+    position: relative;
+    display: flex;
+    grid-column: var(--research-column);
+    grid-row: var(--research-row);
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border: 1px solid var(--c-border);
+    border-radius: 6px;
+    background: var(--c-well-hover);
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--c-text-main);
+    text-align: center;
+}
+.research-grid-tile:active:not(:disabled) {
+    border-color: var(--c-border-strong);
+}
+.research-grid-tile--inactive {
+    border-color: rgba(54, 50, 90, 0.4);
+    background: none;
+}
+.research-grid-tile--selected {
+    border-color: var(--c-accent);
+    box-shadow: 0 0 0 1px var(--c-accent) inset;
+}
+.research-grid-tile__fill {
+    position: absolute;
+    inset: auto 0 0;
+    height: var(--research-fill);
+    background: rgba(176, 167, 255, 0.2);
+    pointer-events: none;
+}
+.research-grid-tile__level {
+    position: relative;
+}
+
+/* Everything you can press answers the touch. */
+.tab:active:not([aria-selected="true"]),
+.who__pick:active,
+.who__all:active:not([aria-pressed="true"]),
+.rail__go:active,
+.row-opener:active,
+.steps button:active {
+    background: var(--c-panel-hover);
+}
+.who__pick:active,
+.who__all:active:not([aria-pressed="true"]) {
+    background: var(--c-well-hover);
+}
+/* The narrowest phones: three tools on their own line still fit. */
+@media (max-width: 340px) {
+    .tray:has(.tool:nth-child(3)) .tool {
+        padding: 0 4px;
+        font-size: 0.875rem;
+    }
+}
+
+/* A row's Undo keeps its place while it waits, so a press never moves what is under the thumb: before the row's
+   controls, as the editor's own rows put it on the number's left. A row of boxes keeps it on its names' line. */
+.row--own > .row__act:disabled {
+    display: grid;
+    visibility: hidden;
+}
+.row--own > .row__act {
+    order: 1;
+}
+.row--own > .row__controls {
+    order: 2;
+}
+.row--cells > .row__names {
+    flex: 1 1 0;
+}
+.row--cells > .row__act {
+    min-height: 44px;
+}
+/* A tool that has nothing left to do greys out without changing its width. */
+.tray:has(.tabbed-list__tool-label) .tools .tool:disabled {
+    font-weight: 600;
+}
+
+/* Sushi Station's board (the injector's sushi-station.css): the game's 15 x 8 slots, scrolling sideways in its own box
+   on a phone, the fireplaces under the columns. */
+.sushi-station-board-wrap {
+    overflow-x: auto;
+    margin: 8px;
+    padding: 22px 16px;
+    border-radius: 12px;
+    background: var(--c-tray);
+}
+.sushi-station-board {
+    display: grid;
+    grid-template-columns: repeat(var(--sushi-station-width), 36px);
+    gap: 4px;
+    width: max-content;
+    margin-inline: auto;
+}
+.sushi-station-tile,
+.sushi-fireplace-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid var(--c-border);
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.sushi-station-tile {
+    background: var(--c-well-hover);
+    color: var(--c-text-main);
+}
+.sushi-station-tile--plate-1 {
+    border-color: rgba(248, 113, 113, 0.45);
+}
+.sushi-station-tile--plate-2 {
+    border-color: rgba(96, 165, 250, 0.45);
+}
+.sushi-station-tile--plate-3 {
+    border-color: rgba(250, 204, 21, 0.45);
+}
+.sushi-station-tile:disabled {
+    background: transparent;
+    border-color: rgba(255, 255, 255, 0.05);
+}
+.sushi-station-tile--selected {
+    border-color: var(--c-accent);
+    box-shadow: 0 0 0 1px var(--c-accent) inset;
+}
+.sushi-fireplace-cell {
+    margin-top: 8px;
+    border-style: dashed;
+    color: var(--c-text-muted);
+    font-weight: 500;
+}
+.sushi-fireplace-cell--empty {
+    border-color: rgba(255, 255, 255, 0.05);
+}

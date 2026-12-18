@@ -1,77 +1,42 @@
+// Phone version: a row with its names and whatever it holds: a switch, a pick, a button, or several numbers, which then
+// get a line of their own under the names. Its last place holds Undo once something in it changed.
 import van from "../../../../vendor/van-1.6.0.js";
+import { h, icon } from "../../../../../pieces.js";
+import { isChanged, linesIn, lineOf, takeBack, whenChanged } from "../../../../../store.js";
 import { joinClasses, resolveValue, toNodes } from "../accountShared.js";
 
 const { div, span } = van.tags;
+export { RowTitles } from "./AccountRow.injector.js";
 
-/**
- * Shared non-numeric row shell for account feature tabs.
- */
-export const AccountRow = ({
-    info,
-    badge = null,
-    controls = null,
-    rowClass = "",
-    badgeClass = "",
-    controlsClass = "",
-    status = null,
-    rowProps = {},
-}) =>
-    div(
-        {
-            ...rowProps,
-            class: () => {
-                const resolvedStatus = resolveValue(status);
-                return joinClasses(
-                    "account-row",
-                    typeof rowClass === "function" ? rowClass() : rowClass,
-                    resolvedStatus === "success" ? "account-row--success" : "",
-                    resolvedStatus === "error" ? "account-row--error" : ""
-                );
-            },
-        },
-        div({ class: "account-row__info" }, ...toNodes(info)),
-        badge !== null
-            ? span(
-                  {
-                      class: () =>
-                          joinClasses(
-                              "account-row__badge",
-                              typeof badgeClass === "function" ? badgeClass() : badgeClass
-                          ),
-                  },
-                  ...toNodes(badge)
-              )
-            : null,
-        controls !== null
-            ? div(
-                  {
-                      class: () =>
-                          joinClasses(
-                              "account-row__controls",
-                              typeof controlsClass === "function" ? controlsClass() : controlsClass
-                          ),
-                  },
-                  ...toNodes(controls)
-              )
-            : null
-    );
+/** The names a row shows: what it does or is, and the quieter one under it. */
+export function rowWords(node) {
+    const info = node.closest?.(".row")?.querySelector(".row__names");
+    const text = (name) => info?.querySelector(`.account-row__${name}`)?.textContent.trim() ?? "";
+    const title = text("bonus") || text("name") || info?.textContent.trim() || "";
+    return { title, sub: text("bonus") ? text("name") : text("sub-label") };
+}
 
-/**
- * A row's label when the thing has a bonus: what it does first, the line a player scans for ("Base HP"), then its name,
- * small and muted ("Heart Stamp"). The name keeps the row's name class, so it still names the row for its controls.
- * `note` is a quiet line under them, a fact a player reads once; `warning` an amber one, while its trouble is real.
- * `bonus` and `name` may be functions, for a row built before its page has read the game.
- */
-export const RowTitles = ({ bonus, name, note, warning }) =>
-    span(
-        { class: "account-row__titles" },
-        bonus ? span({ class: "account-row__bonus" }, bonus) : null,
-        span({ class: "account-row__name" }, name),
-        // A quiet fact about the thing ("Reenter town to see the new slots", "Next tier at 120"), under its name; a
-        // function shows only while it returns text ("Rank 15" on a food its muncher's rank doesn't unlock yet).
-        note
-            ? span({ class: "account-row__note", ...(typeof note === "function" && { hidden: () => !note() }) }, note)
-            : null,
-        // A warning shows only while its trouble is real: `warning` returns the text, or nothing.
-        warning ? span({ class: "account-row__warning", hidden: () => !warning() }, () => warning() ?? "") : null
+export const AccountRow = ({ info, badge = null, controls = null, rowClass = "", badgeClass = "", controlsClass = "", rowProps = {} }) => {
+    const undo = h("button.row__act.row__act--undo", { type: "button", "aria-label": "Undo" }, icon("undo"));
+    undo.addEventListener("click", () => takeBack(linesIn(row)));
+    const held = controls === null ? [] : toNodes(controls);
+    const row = div(
+        { ...rowProps, class: () => joinClasses("row row--own", resolveValue(rowClass)) },
+        span({ class: "row__names" }, ...toNodes(info)),
+        badge !== null ? span({ class: () => joinClasses("row__badge", resolveValue(badgeClass)) }, ...toNodes(badge)) : null,
+        held.length ? div({ class: () => joinClasses("row__controls", resolveValue(controlsClass)) }, ...held) : null,
+        undo,
     );
+    // Two numbers or more don't fit beside a name.
+    const cells = [...row.querySelectorAll(".cell, .pick")].length;
+    if (cells > 1) row.classList.add("row--cells");
+    whenChanged(() => {
+        const lines = linesIn(row);
+        const isOther = lines.some(isChanged);
+        row.classList.toggle("is-changed", isOther);
+        undo.hidden = !lines.length;
+        undo.disabled = !isOther;
+    });
+    return row;
+};
+export { lineOf };

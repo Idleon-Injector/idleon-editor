@@ -1,48 +1,57 @@
 // The screens: login, home, a page, the list of changes, and saving.
 import { download, keepBackup, readBackups } from "./backups.js";
-import { button, closeEditor, closeSearch, edit, go, setDock, updateDock } from "./dock.js";
+import { button, closeEditor, closeSearch, edit, go, setDock, tell, updateDock } from "./dock.js";
 import { checkGoogleLogin, isLoggedIn, logOut, numberIn, readSave, startGoogleLogin, writeFields } from "./idleon.js";
 import { pages } from "./pages.js";
-import { codeMark, empty, h, icon, lineTarget, mark, number, plural, read, rowTargets, valueRow } from "./pieces.js";
+import { names, readValue } from "./draft.js";
+import { codeMark, empty, h, icon, lineTarget, mark, number, opener, plural, read, rowTargets, sheet, valueRow, wordFor } from "./pieces.js";
 import {
-    allLines,
     bulkOf,
     changed,
     changedLines,
+    changedOthers,
     copyChanges,
+    countFor,
     countOn,
     dropPaths,
     fieldsToWrite,
     hasChanges,
     isChanged,
     keep,
+    lineOf,
     loosePaths,
-    mountAll,
+    mountedPages,
+    mountOne,
     onChange,
-    openLines,
+    openPage,
     openSave,
     openSaved,
+    pageId,
     putBack,
+    readAgain,
+    restoreBackup,
     save,
     showPage,
     state,
     takeBack,
 } from "./store.js";
+import { rowWords } from "./ui/components/views/account/components/AccountRow.js";
+import { normalCase } from "./ui/components/views/account/accountShared.js";
 import { searchHits } from "./ui/menu/pageSearch.js";
 
 const main = document.getElementById("main");
 const screen = document.getElementById("screen");
-const WORLDS = [...new Set(pages.map((page) => page.where))];
+// Account, Classes, then the worlds in their order, whatever order the pages came in.
+const rank = (where) => (where === "Account" ? -2 : where === "Classes" ? -1 : Number(where.replace(/\D/g, "")) || 99);
+const WORLDS = [...new Set(pages.map((page) => page.where))].sort((a, b) => rank(a) - rank(b));
 const NO_MATCH = "Nothing here matches.";
-// Until opening day the editor only opens the test account.
-const isTestAccount = (names) => names.length > 0 && names.every((name) => /^SchiKrom/i.test(name));
 
 let update = () => {};
 onChange(() => {
     update();
     updateDock();
 });
-const countAll = () => changedLines().length + loosePaths().length;
+const countAll = () => changedLines().length + changedOthers().length + loosePaths().length;
 
 /* ---------- Shared screen parts ---------- */
 /* A screen with one thing to say: the mark in the open space, the words and buttons down at the thumb. */
@@ -71,31 +80,96 @@ function pageTop(page) {
     );
 }
 
+/* The parts of one system (Cooking: Tables, Meals, ...), side by side. */
+function partsOf(page) {
+    const parts = pages.filter((other) => other.name === page.name && other.where === page.where);
+    if (parts.length < 2) return undefined;
+    return h(
+        "nav.partsof",
+        { "aria-label": page.name },
+        parts.map((part) =>
+            h(
+                "button",
+                { type: "button", "aria-current": part === page ? "page" : undefined, onclick: () => part !== page && location.replace(`#/${part.route}`) },
+                part.part,
+            ),
+        ),
+    );
+}
+
+/* ---------- Whose values a page shows ---------- */
+let classNames = [];
+const jobOf = (name) => {
+    const job = normalCase(String(classNames[Number(readValue(`PlayerDATABASE.h[${name}].h.CharacterClass`))] ?? "").replace(/_/g, " "));
+    const level = readValue(`PlayerDATABASE.h[${name}].h.Lv0`)?.[0];
+    return [job.length > 1 && job, level && `level ${level}`].filter(Boolean).join(", ");
+};
+function whoBar(page) {
+    const everyone = () => state.everyone;
+    const goTo = (who, all) => {
+        Object.assign(state, { who, everyone: all });
+        keep();
+        render();
+    };
+    const pick = () =>
+        sheet(
+            "Character",
+            names().map((name, who) => ({
+                label: name,
+                note: jobOf(name),
+                side: countFor(page, who) ? `${number(countFor(page, who))} changed` : "",
+                picked: !everyone() && state.who === who,
+                pick: () => goTo(who, false),
+            })),
+        );
+    const picker = opener(pick);
+    if (everyone()) picker.say("All characters", "A change goes to all of them");
+    else picker.say(names()[state.who], jobOf(names()[state.who]));
+    const all = h(
+        "button.who__all",
+        { type: "button", "aria-pressed": String(everyone()), onclick: () => goTo(state.who, !everyone()) },
+        `All ${names().length}`,
+    );
+    return h("div.panel.who", {}, picker.el, names().length > 1 && all);
+}
+
 /* ---------- Search ---------- */
-const fits = (line, text) => `${line.title()} ${line.sub()}`.toLowerCase().includes(text);
-const rowLines = (lines) => lines.filter((line) => line.kind === "number");
+/** A page's rows with their words. */
+// A board's rows open from their square only (a square not unlocked can't be): search leaves them out.
+const rowsOf = (page) =>
+    [...page.el.querySelectorAll(".row")].filter((node) => !node.closest(".board-editor__square")).map((node) => {
+        const line = lineOf(node);
+        const { title, sub } = line ? { title: line.title(), sub: line.sub() } : rowWords(node);
+        return { node, title, sub, page: page.entry };
+    });
+const fits = ({ title, sub }, text) => `${title} ${sub}`.toLowerCase().includes(text);
 
 /* On the open page: its rows that don't match step aside, and its tools act on the ones left. */
 function here(text) {
-    const lines = rowLines(openLines());
-    const hits = lines.filter((line) => fits(line, text));
-    searchHits.val = text ? new Set(hits.map((line) => line.node)) : null;
-    lines.forEach((line) => (line.node.hidden = Boolean(text) && !hits.includes(line)));
+    const page = openPage();
+    if (!page) return;
+    const rows = rowsOf(page);
+    const hits = rows.filter((row) => fits(row, text)).map((row) => row.node);
+    searchHits.val = text ? new Set(hits) : null;
+    rows.forEach(({ node }) => node.classList.toggle("is-out", Boolean(text) && !hits.includes(node)));
+    page.el.classList.toggle("is-searched", Boolean(text));
     changed();
 }
-/* Everywhere: pages first, then the rows of each page. It covers the page while there are words in the field. */
+/* Everywhere: pages first, then the rows of each page. It covers the page while there are words in the field. Pages not
+   opened yet are read one after another, and what they hold joins as it comes. */
 let finds;
 let pending;
 let asked = "";
 async function everywhere(text) {
     asked = text;
-    if (text) await mountAll();
-    if (asked !== text) return;
+    main.classList.toggle("is-searching", Boolean(text));
     finds?.remove();
     finds = undefined;
-    main.classList.toggle("is-searching", Boolean(text));
     if (!text) return;
     closeEditor();
+    finds = h("div.finds");
+    main.append(finds);
+    document.body.scrollTo(0, 0);
     const line = (name, sub, route, then) => {
         const press = () => {
             pending = then;
@@ -105,36 +179,43 @@ async function everywhere(text) {
         };
         return h("button.entry", { type: "button", onclick: press }, h("span.entry__name", {}, name), h("small", {}, sub));
     };
-    const groups = [
-        [
-            "Pages",
-            pages
-                .filter((page) => `${page.name} ${page.where}`.toLowerCase().includes(text))
-                .map((page) => line(page.name, page.where, page.route)),
-        ],
-        ...pages.map((page) => [
-            page.name,
-            rowLines(allLines())
-                .filter((each) => each.page === page.id && fits(each, text))
-                .map((each) => line(each.title(), each.sub(), page.route, each)),
-        ]),
-    ].filter(([, lines]) => lines.length);
-    finds = h(
-        "div.finds",
-        {},
-        groups.map(([name, lines]) =>
-            h("section.panel", {}, h("h2.band", {}, name, h("small", {}, number(lines.length))), lines.slice(0, 12)),
-        ),
-        !groups.length && empty(NO_MATCH),
-    );
-    main.append(finds);
-    scrollTo(0, 0);
+    const show = (isDone) => {
+        const ready = new Map(mountedPages().map((page) => [page.id, page]));
+        const groups = [
+            ["Pages", pages.filter((page) => `${nameOf(page)} ${page.where}`.toLowerCase().includes(text)).map((page) => line(nameOf(page), page.where, page.route))],
+            ...pages.map((page) => [
+                nameOf(page),
+                (ready.has(pageId(page)) ? rowsOf(ready.get(pageId(page))) : [])
+                    .filter((row) => row.title && fits(row, text))
+                    .map((row) => line(row.title, row.sub, page.route, `${row.title}|${row.sub}`)),
+            ]),
+        ].filter(([, lines]) => lines.length);
+        finds.replaceChildren(
+            ...groups.map(([name, lines]) =>
+                h("section.panel", {}, h("h2.band", {}, name, h("small", {}, number(lines.length))), lines.slice(0, 12)),
+            ),
+            ...(isDone ? (groups.length ? [] : [empty(NO_MATCH)]) : [h("p.empty", { role: "status" }, "Searching")]),
+        );
+    };
+    show(false);
+    let shownAt = Date.now();
+    for (const page of pages) {
+        await mountOne(page);
+        if (asked !== text) return;
+        if (Date.now() - shownAt < 250) continue;
+        show(false);
+        shownAt = Date.now();
+    }
+    show(true);
 }
+const nameOf = (page) => (page.part ? `${page.name}: ${page.part}` : page.name);
 /* A row opened from the search: bring it up and hand it to the number editor. */
-function showFound(line) {
-    line.node.closest(".rows")?.openTab?.();
-    line.node.scrollIntoView({ block: "center" });
-    const press = line.node.querySelector("button.row__main");
+function showFound(words) {
+    const found = rowsOf(openPage()).find((row) => `${row.title}|${row.sub}` === words);
+    if (!found) return;
+    found.node.closest(".panel .rows")?.openTab?.();
+    found.node.scrollIntoView({ block: "center" });
+    const press = found.node.querySelector("button.row__main");
     if (press) edit(rowTargets.get(press), press);
 }
 
@@ -160,13 +241,14 @@ function homeScreen() {
         rail.style.setProperty("--i", at);
         rail.classList.toggle("is-first", at === 0);
         lines.clear();
+        const systems = pages.filter(
+            (page, i) => page.where === state.world && pages.findIndex((other) => other.name === page.name && other.where === page.where) === i,
+        );
         list.replaceChildren(
             h("h2", {}, state.world),
-            ...pages
-                .filter((page) => page.where === state.world)
-                .map((page) => {
+            ...systems.map((page) => {
                     const count = h("small");
-                    lines.set(page.id, count);
+                    lines.set(page, count);
                     return h(
                         "button.entry",
                         { type: "button", onclick: () => go(page.route) },
@@ -178,12 +260,12 @@ function homeScreen() {
         update();
     }
     update = () => {
-        for (const [id, el] of lines) {
-            const count = countOn(id);
+        for (const [page, el] of lines) {
+            const count = pages.filter((other) => other.name === page.name && other.where === page.where).reduce((sum, part) => sum + countOn(part), 0);
             el.textContent = count ? `${number(count)} changed` : "";
         }
         WORLDS.forEach((where, i) =>
-            codes[i].classList.toggle("has-changes", pages.some((page) => page.where === where && countOn(page.id))),
+            codes[i].classList.toggle("has-changes", pages.some((page) => page.where === where && countOn(page))),
         );
     };
     const leave = () => {
@@ -214,22 +296,50 @@ function homeScreen() {
 const when = (at) =>
     new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 async function backupsScreen(isHere) {
+    // A backup goes back in as changes: one line on the list of changes, saved (and backed up first) like any other.
+    const putIn = async (backup, title, from) => {
+        try {
+            const changes = await restoreBackup(backup, title);
+            if (!changes) return tell("Same as your save now.", from);
+            go("changes");
+        } catch (error) {
+            tell(error.message, from);
+        }
+    };
     let list = [];
     let failed = false;
     try {
         const backups = await readBackups(save.uid);
-        list = backups.map((backup) =>
-            h(
-                "button.entry",
-                { type: "button", onclick: () => download(backup) },
-                h("span.entry__name", {}, when(backup.at)),
-                h("small", {}, "Download"),
-            ),
-        );
+        list = backups.map((backup) => {
+            const word = (text, press) => h("button.row__act.row__act--max.row__act--word", { type: "button", onclick: press }, h("span", {}, text));
+            const restore = word("Restore", () => putIn(backup, `Backup from ${when(backup.at)}`, restore));
+            return h(
+                "div.row",
+                {},
+                h("div.row__main", {}, h("span.row__names", {}, h("span.row__title", {}, when(backup.at)))),
+                word("Download", () => download(backup)),
+                restore,
+            );
+        });
     } catch {
         failed = true;
     }
     if (!isHere()) return;
+    const file = h("input", { type: "file", accept: ".json,application/json", hidden: true });
+    const importRow = h("div.row", {}, h("button.row__main", { type: "button", onclick: () => file.click() },
+        h("span.row__names", {}, h("span.row__title", {}, "Import a backup file"), h("span.row__sub", {}, "One you downloaded before"))));
+    file.onchange = async () => {
+        const [picked] = file.files;
+        file.value = "";
+        if (!picked) return;
+        let backup;
+        try {
+            backup = { at: picked.lastModified, save: JSON.parse(await picked.text()) };
+        } catch {
+            return tell("This file isn't a backup.", importRow);
+        }
+        putIn(backup, `Backup file ${picked.name}`, importRow);
+    };
     screen.append(
         h(
             "header.top.top--plain",
@@ -238,22 +348,45 @@ async function backupsScreen(isHere) {
             h("p", {}, "Your save as it was before each change. The last five stay on this phone."),
         ),
         h("div.panel", {}, h(list.length ? "div.rows" : "div", {}, list.length ? list : empty(failed ? "This browser can't keep backups." : "None yet."))),
+        h("div.panel", {}, h("div.rows", {}, importRow, file)),
     );
     setDock({ buttons: [button("Back", back, true)] });
 }
 
 /* ---------- A page ---------- */
 async function pageScreen(page, isHere) {
-    const shown = await showPage(page.id);
+    // The page's top shows at once; its rows follow when they're read (a "Reading" line only if that takes a while).
+    const top = pageTop(page);
+    const wait = h("p.page__wait", { role: "status" }, "Reading");
+    screen.append(top, wait);
+    for (const other of document.getElementById("pages").children) other.hidden = true;
+    document.body.scrollTo(0, 0);
+    const shown = await showPage(page);
     if (!isHere()) return;
-    screen.append(pageTop(page));
+    wait.remove();
+    top.after(...[partsOf(page), page.who && whoBar(page)].filter(Boolean));
+    shown?.el.classList.remove("is-arriving");
+    void shown?.el.offsetWidth; // so it fades in again on each visit
+    shown?.el.classList.add("is-arriving");
     if (shown.error) return setDock({ everywhere });
-    setDock({ here, everywhere, label: page.name });
+    setDock({ here, everywhere, label: page.part ?? page.name });
     const found = pending;
     if (found) return () => showFound(found);
 }
 
 /* ---------- The list of changes ---------- */
+/* A line away from its page says whose it is. */
+const listTarget = (line, short = false) => {
+    const target = lineTarget(line);
+    const [id, who] = line.page.split("#");
+    if (!pages.find((page) => page.id === id)?.who) return target;
+    const whose = names()[Number(who)];
+    return Object.defineProperties(target, {
+        keys: { get: () => [line] },
+        title: { get: () => (short ? whose : line.title()) },
+        sub: { get: () => [!short && whose, line.sub()].filter(Boolean).join(", ") },
+    });
+};
 /* One press that set many is one line. It opens in place to change single ones, and goes or comes back as a whole. */
 function bulkRow(bulk, lines) {
     const held = () => lines.filter(isChanged);
@@ -264,7 +397,7 @@ function bulkRow(bulk, lines) {
     const toggle = () => {
         closeEditor();
         if (!rows.length) {
-            rows = lines.map((line) => valueRow(lineTarget(line), { edit, list: true }));
+            rows = lines.map((line) => valueRow(listTarget(line, Boolean(bulk.title)), { edit, list: true }));
             inner.append(...rows.map((row) => row.el));
         }
         inner.hidden = !inner.hidden;
@@ -286,13 +419,13 @@ function bulkRow(bulk, lines) {
         const gone = !mine.length;
         if (!gone) last = copyChanges(lines);
         const count = mine.length || lines.length;
-        name.textContent = `${number(count)} ${count === 1 ? bulk.one : bulk.many}`;
+        name.textContent = `${bulk.title ? `${bulk.title}, ` : ""}${number(count)} ${count === 1 ? bulk.one : bulk.many}`;
         row.classList.toggle("is-gone", gone);
         value.replaceChildren();
         value.classList.toggle("is-changed", !gone);
         if (!gone) {
             const look = read(mine);
-            if (mine[0].kind === "switch") value.append(h("b", {}, mine[0].words[look.value ? 0 : 1]));
+            if (mine[0].kind !== "number") value.append(h("b", {}, look.same ? wordFor(mine[0], look.value) : look.now));
             else if (look.same) value.append(icon("arrow"), h("b", {}, look.now));
             else if (look.each) value.append(h("b", {}, plus(look.each)), h("span.cap", {}, "each"));
             else value.append(h("span.span", {}, look.now));
@@ -305,15 +438,38 @@ function bulkRow(bulk, lines) {
     refresh();
     return { el: h("div.bulk", {}, row, inner), update: refresh };
 }
+/* What a page's button changed that isn't a number, a switch or a pick of a row. */
+function otherRow(other) {
+    const act = h("button.row__act.row__act--remove", { type: "button", "aria-label": `Remove ${other.title}` }, icon("close"));
+    const who = other.page.split("#")[1];
+    const el = h(
+        "div.row",
+        {},
+        h(
+            "div.row__main",
+            {},
+            h("span.row__names", {}, h("span.row__title", {}, other.title), h("span.row__sub", {}, who ? names()[Number(who)] : "")),
+            h("span.row__value.is-changed", {}, h("b", {}, other.sub)),
+        ),
+        act,
+    );
+    act.addEventListener("click", async () => {
+        await dropPaths(other.paths);
+        el.remove();
+    });
+    return { el, update() {} };
+}
 const plus = (step) => `${step > 0 ? "+" : "−"}${number(Math.abs(step))}`;
 
 const back = () => (history.length > 1 ? history.back() : go(""));
-function changesScreen() {
+async function changesScreen(isHere) {
+    await readAgain();
+    if (!isHere()) return;
     const groups = pages
         .map((page) => {
             const bulks = new Map();
             const rows = [];
-            for (const line of changedLines().filter((each) => each.page === page.id)) {
+            for (const line of changedLines().filter((each) => each.page.split("#")[0] === page.id)) {
                 const bulk = bulkOf(line);
                 if (!bulk) rows.push(line);
                 else if (bulks.has(bulk.id)) bulks.get(bulk.id).lines.push(line);
@@ -325,11 +481,17 @@ function changesScreen() {
                 count: h("small"),
                 rows: [
                     ...[...bulks.values()].map(({ bulk, lines }) => bulkRow(bulk, lines)),
-                    ...rows.map((line) => valueRow(lineTarget(line), { edit, list: true })),
+                    ...rows.map((line) => valueRow(listTarget(line), { edit, list: true })),
+                    ...changedOthers()
+                        .filter((other) => other.page.split("#")[0] === page.id)
+                        .map(otherRow),
                 ],
             };
         })
         .filter((group) => group.rows.length);
+    // A backup put back in belongs to no page: its own group, first.
+    const restored = () => changedOthers().filter((other) => !pages.some((page) => page.id === other.page.split("#")[0]));
+    if (restored().length) groups.unshift({ name: "Backups", count: h("small"), counted: () => restored().length, rows: restored().map(otherRow) });
     // Nothing is ever saved without a line here, even if no page shows it any more.
     const loose = loosePaths();
     const title = h("h1");
@@ -342,14 +504,14 @@ function changesScreen() {
         next.disabled = !count;
         for (const group of groups) {
             group.rows.forEach((row) => row.update());
-            group.count.textContent = number(countOn(group.page.id));
+            group.count.textContent = number(group.counted?.() ?? countOn(group.page));
         }
     };
     const panels = groups.map((group) =>
         h(
             "section.panel",
             {},
-            h("h2.band", {}, group.page.name, group.count),
+            h("h2.band", {}, group.name ?? nameOf(group.page), group.count),
             h("div.rows", {}, group.rows.map((row) => row.el)),
         ),
     );
@@ -514,7 +676,7 @@ function saveScreen() {
     );
     setDock({ buttons: look.buttons });
     if (step === "run") look.buttons[0].disabled = true;
-    scrollTo(0, 0);
+    document.body.scrollTo(0, 0);
 }
 
 /* ---------- Login ---------- */
@@ -523,6 +685,7 @@ const started = () => JSON.parse(sessionStorage.getItem(LOGIN));
 let loginWords = "";
 let nextCheck;
 let checking = false;
+let unreached = 0;
 async function checkLogin() {
     clearTimeout(nextCheck);
     const login = started();
@@ -538,11 +701,16 @@ async function checkLogin() {
             login.interval += 5;
             sessionStorage.setItem(LOGIN, JSON.stringify(login));
         }
+        unreached = 0;
     } catch (error) {
-        // A lost connection passes; any other answer ends this code.
+        // A lost connection passes, said after a few tries; any other answer ends this code.
         if (error.code !== "offline") {
             sessionStorage.removeItem(LOGIN);
             loginWords = error.message;
+            return render();
+        }
+        if (++unreached === 3) {
+            loginWords = "Can't reach Google. Check your connection, or allow this site in your blocker.";
             return render();
         }
     } finally {
@@ -605,6 +773,24 @@ function loginScreen() {
 }
 
 /* Reads the account's save, then shows where the player was. */
+/*
+ * Fetches every page's code and the game's lists while the player looks around, so a page opens without waiting on
+ * them one by one. ponytail: about 2.7 MB once a visit (the browser keeps them); only what a page asks for, if data
+ * ever matters more than speed.
+ */
+let warmed = false;
+function warmUp() {
+    if (warmed) return;
+    warmed = true;
+    (window.requestIdleCallback ?? setTimeout)(async () => {
+        const lists = (await import("./game/index.js")).default.map((name) => `./game/${name}`);
+        const queue = [...new Set(pages.map((page) => page.file)), ...lists];
+        const next = async () => {
+            for (let file; (file = queue.shift()); ) await import(file).catch(() => {});
+        };
+        await Promise.all([next(), next(), next()]);
+    });
+}
 async function openAccount() {
     route = "opening";
     screen.replaceChildren(quiet(mark("run"), h("h1", {}, "Reading your save")));
@@ -612,10 +798,9 @@ async function openAccount() {
     setDock({ none: true });
     try {
         const newest = await readSave();
-        if (!isTestAccount(newest.names)) {
-            logOut();
-            loginWords = "This test version only opens the SchiKrom account.";
-        } else await openSave(newest);
+        classNames = (await import("./game/ClassNames.js")).default;
+        await openSave(newest);
+        warmUp();
     } catch (error) {
         console.error(error);
         if (error.code === "login") loginWords = error.message;
@@ -640,7 +825,7 @@ const spots = {};
 let route;
 let lastY = 0;
 let turn = 0;
-addEventListener("scroll", () => (lastY = scrollY), { passive: true });
+document.body.addEventListener("scroll", () => (lastY = document.body.scrollTop), { passive: true });
 async function render() {
     const next = decodeURIComponent(location.hash.slice(2));
     if (!isLoggedIn() && next !== "login") return location.replace("#/login");
@@ -665,8 +850,8 @@ async function render() {
     const screens = { changes: changesScreen, save: saveScreen, login: loginScreen, backups: backupsScreen };
     const after = await (page ? pageScreen(page, isHere) : (screens[route] ?? homeScreen)(isHere));
     if (!isHere()) return;
-    document.title = page ? `${page.name} - Idleon Editor` : "Idleon Editor";
-    scrollTo(0, pending || ["changes", "save"].includes(route) ? 0 : (spots[route] ?? 0));
+    document.title = page ? `${nameOf(page)} - Idleon Editor` : "Idleon Editor";
+    document.body.scrollTo(0, pending || ["changes", "save"].includes(route) ? 0 : (spots[route] ?? 0));
     if (typeof after === "function") after();
     pending = undefined;
     main.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });

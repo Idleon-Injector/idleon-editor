@@ -2,27 +2,67 @@
 // thumb.
 import van from "../../../vendor/van-1.6.0.js";
 import { edit } from "../../../../dock.js";
-import { lineTarget, valueRow } from "../../../../pieces.js";
-import { addLine, set, whenChanged } from "../../../../store.js";
+import { h, lineTarget, tool, valueRow } from "../../../../pieces.js";
+import { addLine, linesIn, openLines, set, track, whenChanged } from "../../../../store.js";
 import { resolveValue, toNodes } from "./accountShared.js";
+import { storedOf } from "./useFieldEditor.js";
 
-export const EditableNumberRow = ({ valueState, normalize, write, renderInfo, cap = null, renderExtraActions = null }) => {
-    const info = document.createElement("div");
-    info.append(...toNodes(renderInfo()));
+/* A row's value for its list's Set all, where the row holds several (a table's line). */
+const setAllOf = new WeakMap();
+export const registerSetAllLine = (row, line) => setAllOf.set(row, line);
+/** The line on the open page that shows `state`. */
+export const lineShowing = (state, lines = openLines()) =>
+    lines.find((line) => line.of === state || (line.of && storedOf.get(line.of) === state));
+/** The lines in a list its Set all acts on. One not set (a locked talent) isn't one of them. */
+export const setAllLinesIn = (container) =>
+    [...container.querySelectorAll(".row")]
+        .map((row) => {
+            const spec = setAllOf.get(row);
+            if (spec) return spec.disabled() ? undefined : lineShowing(spec.valueState, linesIn(row));
+            return linesIn(row).find((line) => line.setAll && line.now() !== null);
+        })
+        .filter(Boolean);
+
+const numberOr = (raw) => {
+    const value = resolveValue(raw);
+    return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
+};
+
+export const EditableNumberRow = ({
+    valueState,
+    normalize,
+    write,
+    renderInfo,
+    renderBadge = null,
+    cap = null,
+    maxAction = null,
+    resetAction = null,
+    renderExtraActions = null,
+    inputMode = "int",
+    inputProps = {},
+    disabled = null,
+    unset = null,
+    setAll = null,
+}) => {
+    const info = h("div", {}, toNodes(renderInfo()));
     const text = (name) => info.querySelector(`.account-row__${name}`)?.textContent.trim() ?? "";
-    const limit = () => {
-        const value = resolveValue(cap);
-        return value === null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
-    };
     const line = {
         kind: "number",
-        title: () => text("bonus") || text("name"),
-        sub: () => (text("bonus") ? text("name") : ""),
-        now: () => Number(valueState.val),
-        cap: limit,
+        title: () => text("bonus") || text("name") || info.textContent.trim(),
+        sub: () =>
+            [text("bonus") ? text("name") : text("sub-label"), renderBadge?.(valueState.val)]
+                .filter((part) => typeof part === "string" && part)
+                .join(", "),
+        now: () => (unset !== null && valueState.val === unset ? null : Number(valueState.val)),
+        cap: () => numberOr(cap),
+        big: Boolean(inputProps.formatter),
+        float: inputMode !== "int",
+        min: () => Number(resolveValue(setAll?.min) ?? 0),
+        of: valueState,
+        setAll: Boolean(setAll),
         write: async (value) => {
-            const next = normalize(String(value));
-            if (next === null) throw new Error("That isn't a number.");
+            const next = value === null ? unset : normalize(String(value));
+            if (next === null || next === undefined || Number.isNaN(next)) throw new Error("That isn't a number.");
             const saved = await write(next);
             if (!saved?.cancelled) valueState.val = saved;
         },
@@ -30,15 +70,37 @@ export const EditableNumberRow = ({ valueState, normalize, write, renderInfo, ca
     line.extras = toNodes(
         renderExtraActions?.({
             status: van.state(null),
+            inputValue: valueState,
             run: async (task) => {
-                await task();
-                return { ok: true };
+                const work = Promise.resolve().then(task);
+                track(work);
+                return work.then(
+                    (result) => ({ ok: true, result }),
+                    (error) => ({ ok: false, error }),
+                );
             },
-            applyValue: (value) => set([line], value),
+            applyValue: (value) => track(line.write(resolveValue(value))),
         }),
-    );
+    ).filter((node) => node instanceof Element && !node.classList.contains("account-row__max-slot"));
+    // A button that fills in a value of its own (a Max that isn't the cap, a Reset that isn't 0).
+    for (const action of [maxAction, resetAction]) {
+        if (!action || (action === maxAction && (action === true || action.value === undefined))) continue;
+        const button = tool("", () => set([line], Number(resolveValue(action.value ?? 0))));
+        whenChanged(() => {
+            button.textContent = resolveValue(action.label) ?? (action === maxAction ? "Max" : "Reset");
+            // A Max that is the cap is the bar's own Max already.
+            const isCap = action === maxAction && Number(resolveValue(action.value)) === line.cap();
+            button.hidden = Boolean(resolveValue(action.hidden)) || isCap;
+            button.disabled = Boolean(resolveValue(action.disabled));
+        });
+        line.extras.push(button);
+    }
     const row = valueRow(lineTarget(line), { edit });
-    whenChanged(row.update);
+    const main = row.el.querySelector(".row__main");
+    whenChanged(() => {
+        row.update();
+        main.disabled = Boolean(resolveValue(disabled));
+    });
     addLine(row.el, line);
     return row.el;
 };

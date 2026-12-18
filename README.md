@@ -4,10 +4,11 @@ Edit your Legends of Idleon save from your phone. Not made by or connected to th
 
 Everything runs in your browser: your login and your save go between your phone and the game's own servers, and are never sent to us.
 
-**Status:** being built. It only opens a test account for now, and the first page is Stamps.
+**Status:** being built. It opens any account.
 
 - Run it: `npx wrangler dev`
 - Test it: `node --test`
+- Phone tests (the editor in a phone-sized browser on a fake game server): `tests/phone/run.mjs`, setup and settings at its top
 
 ## How it fits together
 
