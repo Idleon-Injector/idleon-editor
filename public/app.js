@@ -45,8 +45,6 @@ const screen = document.getElementById("screen");
 const rank = (where) => (where === "Account" ? -2 : where === "Classes" ? -1 : Number(where.replace(/\D/g, "")) || 99);
 const WORLDS = [...new Set(pages.map((page) => page.where))].sort((a, b) => rank(a) - rank(b));
 const NO_MATCH = "Nothing here matches.";
-// Until opening day the editor only opens the test account.
-const isTestAccount = (names) => names.length > 0 && names.every((name) => /^SchiKrom/i.test(name));
 
 let update = () => {};
 onChange(() => {
@@ -800,14 +798,9 @@ async function openAccount() {
     setDock({ none: true });
     try {
         const newest = await readSave();
-        if (!isTestAccount(newest.names)) {
-            logOut();
-            loginWords = "This test version only opens the SchiKrom account.";
-        } else {
-            classNames = (await import("./game/ClassNames.js")).default;
-            await openSave(newest);
-            warmUp();
-        }
+        classNames = (await import("./game/ClassNames.js")).default;
+        await openSave(newest);
+        warmUp();
     } catch (error) {
         console.error(error);
         if (error.code === "login") loginWords = error.message;
