@@ -19,7 +19,8 @@ const fieldPath = (key) => (/^[A-Za-z_]\w*$/.test(key) ? key : `\`${key}\``);
 const request = async (url, options) => {
     let response;
     try {
-        response = await fetch(url, { cache: "no-store", ...options });
+        // A request a phone froze in the background ends instead of waiting forever.
+        response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20000), ...options });
     } catch {
         throw fail("No connection. Try again.", "offline");
     }

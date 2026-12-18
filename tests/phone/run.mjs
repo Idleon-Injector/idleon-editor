@@ -3,7 +3,7 @@
 // They run in desktop Chromium: a check of the address bar or of how a phone browser layers things still needs a phone.
 import { spawnSync } from "node:child_process"; import fs from "node:fs";
 const out = new URL("./out/", import.meta.url); fs.mkdirSync(out, { recursive: true });
-const failed = ["e2", "e3", "e4", "e5", "sheet", "bar", "packs", "packs2"].filter((name) => {
+const failed = ["e2", "e3", "e4", "e5", "sheet", "bar", "packs", "packs2", "login"].filter((name) => {
     const run = spawnSync(process.execPath, [new URL(`./${name}.mjs`, import.meta.url).pathname.replace(/^\/(\w:)/, "$1")], { cwd: out, encoding: "utf8" });
     const last = (run.stdout.trim().split("\n").pop() ?? "") + (run.stderr.match(/^\w*Error.*$/m)?.[0] ? " " + run.stderr.match(/^\w*Error.*$/m)[0] : "");
     console.log(`${name}: ${last}`);

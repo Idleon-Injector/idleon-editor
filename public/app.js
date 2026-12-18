@@ -687,6 +687,7 @@ const started = () => JSON.parse(sessionStorage.getItem(LOGIN));
 let loginWords = "";
 let nextCheck;
 let checking = false;
+let unreached = 0;
 async function checkLogin() {
     clearTimeout(nextCheck);
     const login = started();
@@ -702,11 +703,16 @@ async function checkLogin() {
             login.interval += 5;
             sessionStorage.setItem(LOGIN, JSON.stringify(login));
         }
+        unreached = 0;
     } catch (error) {
-        // A lost connection passes; any other answer ends this code.
+        // A lost connection passes, said after a few tries; any other answer ends this code.
         if (error.code !== "offline") {
             sessionStorage.removeItem(LOGIN);
             loginWords = error.message;
+            return render();
+        }
+        if (++unreached === 3) {
+            loginWords = "Can't reach Google. Check your connection, or allow this site in your blocker.";
             return render();
         }
     } finally {
