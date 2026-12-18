@@ -1,3 +1,5 @@
+// Phone version: every square's row is built with the board, hidden, so the editor names its line with the page's
+// others (a row built at its first press had no name: an Undo for nothing, a change the list missed).
 import van from "../../../../vendor/van-1.6.0.js";
 import { AccountSection } from "./AccountSection.js";
 
@@ -29,8 +31,7 @@ export const createBoardEditor = ({ id, title, row }) => {
         hidden: () => picked.val === null,
     });
     const close = () => (picked.val = null);
-    const toggle = (index, event) => {
-        if (picked.val === index) return close();
+    const build = (index) => {
         if (!built.has(index)) {
             built.add(index);
             van.add(
@@ -41,6 +42,10 @@ export const createBoardEditor = ({ id, title, row }) => {
                 )
             );
         }
+    };
+    const toggle = (index, event) => {
+        if (picked.val === index) return close();
+        build(index);
         picked.val = index;
         // A click with no pointer is a key press; after VanJS shows the row, whose update was queued first.
         if (event?.detail === 0) setTimeout(() => editor.focus());
@@ -49,7 +54,7 @@ export const createBoardEditor = ({ id, title, row }) => {
         picked,
         toggle,
         close,
-        squareProps: (index) => ({
+        squareProps: (index) => (build(index), {
             type: "button",
             "data-square": index,
             "aria-expanded": () => String(picked.val === index),

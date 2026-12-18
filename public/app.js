@@ -137,8 +137,9 @@ function whoBar(page) {
 
 /* ---------- Search ---------- */
 /** A page's rows with their words. */
+// A board's rows open from their square only (a square not unlocked can't be): search leaves them out.
 const rowsOf = (page) =>
-    [...page.el.querySelectorAll(".row")].map((node) => {
+    [...page.el.querySelectorAll(".row")].filter((node) => !node.closest(".board-editor__square")).map((node) => {
         const line = lineOf(node);
         const { title, sub } = line ? { title: line.title(), sub: line.sub() } : rowWords(node);
         return { node, title, sub, page: page.entry };

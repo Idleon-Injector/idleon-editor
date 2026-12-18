@@ -2284,3 +2284,63 @@ a.btn {
 .tray:has(.tabbed-list__tool-label) .tools .tool:disabled {
     font-weight: 600;
 }
+
+/* Sushi Station's board (the injector's sushi-station.css): the game's 15 x 8 slots, scrolling sideways in its own box
+   on a phone, the fireplaces under the columns. */
+.sushi-station-board-wrap {
+    overflow-x: auto;
+    margin: 8px;
+    padding: 22px 16px;
+    border-radius: 12px;
+    background: var(--c-tray);
+}
+.sushi-station-board {
+    display: grid;
+    grid-template-columns: repeat(var(--sushi-station-width), 36px);
+    gap: 4px;
+    width: max-content;
+    margin-inline: auto;
+}
+.sushi-station-tile,
+.sushi-fireplace-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid var(--c-border);
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.sushi-station-tile {
+    background: var(--c-well-hover);
+    color: var(--c-text-main);
+}
+.sushi-station-tile--plate-1 {
+    border-color: rgba(248, 113, 113, 0.45);
+}
+.sushi-station-tile--plate-2 {
+    border-color: rgba(96, 165, 250, 0.45);
+}
+.sushi-station-tile--plate-3 {
+    border-color: rgba(250, 204, 21, 0.45);
+}
+.sushi-station-tile:disabled {
+    background: transparent;
+    border-color: rgba(255, 255, 255, 0.05);
+}
+.sushi-station-tile--selected {
+    border-color: var(--c-accent);
+    box-shadow: 0 0 0 1px var(--c-accent) inset;
+}
+.sushi-fireplace-cell {
+    margin-top: 8px;
+    border-style: dashed;
+    color: var(--c-text-muted);
+    font-weight: 500;
+}
+.sushi-fireplace-cell--empty {
+    border-color: rgba(255, 255, 255, 0.05);
+}

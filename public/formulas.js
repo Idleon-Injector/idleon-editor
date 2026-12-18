@@ -137,6 +137,23 @@ function artifactBonus(index) {
     return bonus;
 }
 const pristine = (index) => (N(G("Ninja")?.[107]?.[index]) === 1 ? N(M.NjEQ[`NjTrP${index}`]?.[3]) : 0);
+/**
+ * A Gambit bonus of the Hole (World 5). ponytail: the points' multiplier (measurements, Bolaia, monuments, jars, an
+ * arcane upgrade) is left at 1, so a bonus can show as not reached yet when the game has it.
+ */
+function gambitBonus(index) {
+    const won = (b) => {
+        const n = N(G("Holes")?.[11]?.[b + 65]);
+        return (b === 0 ? 100 : 200) * (n + 3 * Math.floor(n / 10) + 10 * Math.floor(n / 60));
+    };
+    const points = [0, 1, 2, 3, 4, 5].reduce((sum, b) => sum + won(b), 0);
+    const needed = 2000 + 1000 * (index + 1) * (1 + index / 5) * 1.26 ** index;
+    if (points < needed) return 0;
+    const lg = (x) => Math.log(Math.max(x, 1)) / 2.30259;
+    if (index === 0) return Math.max(1, Math.ceil(Math.log2(Math.max(points, 1)) - 8 + (lg(points) - 1)));
+    const [amount, scales] = String(L.HolesInfo[71][index]).split("|");
+    return N(scales) === 1 ? N(amount) * lg(points) : N(amount);
+}
 /** Each won showdown adds to one Emperor bonus, in the game's cycle. */
 const emperorTotals = () => {
     const [, amounts, cycle] = L.EmperorBon;
@@ -264,6 +281,30 @@ const FORMULAS = {
         const done = (G("Dream") ?? []).slice(2, 16).reduce((sum, value) => sum + N(value), 0);
         return (120 + 40 * done) * 1.02 ** done;
     },
+    // A building's extra max levels: construction mastery (all buildings' levels together), atoms, the Gambit.
+    "workbench.ExtraMaxLvAtom": ([base, index]) => {
+        const total = (G("TowerInfo") ?? []).slice(0, 27).reduce((sum, level) => sum + N(level), 0);
+        const steps = [250, 500, 750, 1000, 1250, 1500, 2500];
+        const mastery = (b) =>
+            N(G("Rift")?.[0]) < 40
+                ? 0
+                : [
+                      () => Math.max(0, Math.floor(total / 10)),
+                      () => Math.max(0, 2 * Math.floor((total - steps[2]) / 10)),
+                      () => Math.max(0, 5 * Math.floor((total - steps[4]) / 10)),
+                      () => (total >= steps[1] ? 35 : 0),
+                      () => (total >= steps[3] ? 100 : 0),
+                      () => (total >= steps[5] ? 100 : 0),
+                      () => (total >= steps[6] ? 30 : 0),
+                  ][b]();
+        const rog = sushiRogBonus(58) + boostQty(5);
+        if (N(base) === 50) return Math.round(2 * N(G("Atoms")?.[5]) + (mastery(6) + 100 * gambitBonus(9)));
+        if (N(base) === 101) return mastery(4);
+        if (N(base) === 100)
+            return Math.round(mastery(5) + (index >= 18 && N(G("Spelunk")?.[4]?.[6]) > index - 18 ? 100 : 0) + rog);
+        if (N(base) === 15) return mastery(3);
+        return 0;
+    },
     "workbench.maxBookLv": () =>
         Math.round(
             125 +
@@ -278,6 +319,7 @@ const FORMULAS = {
         Math.round(3 + petUpgradeBonus(2) + N(G("GemItemsPurchased")?.[119]) + N(G("Tasks")?.[2]?.[3]?.[2])),
     "breeding.PetUpgMaxLV": ([, index]) => N(L.PetUpgradeINFO[index][8]) + (N(index) === 6 ? mineheadBonusQty(3) : 0),
     "dnsm.EmperorBon": emperorTotals,
+    "game.cogName": ([id]) => cogName(id),
     "thingies.MaxEmperorAttemptStack": () => Math.round(5 + 5 * emporium(39) + 6 * N(OLA(382))),
     "thingies.DailyEmperorTries": () => Math.round(1 + N(OLA(382))),
     "thingies.LegendTalent_MaxLV": ([index]) => {
@@ -455,7 +497,29 @@ export const letterList = () => compute("game", "letters", []);
 FORMULAS["game.letters"] = letters;
 
 /** Works out one of the rules above on the save with the player's changes. */
+/** A cog's name from its code ("CogSqa3" is "Tiny_T4_Flaggy_Cog"), as the game's RunCodeOfType gives it. */
+function cogName(id) {
+    id = String(id);
+    if (!id.includes("Cog")) return "NONE";
+    const kind = id.charAt(3);
+    const gems = ["Topaz_", "Ruby_", "Amethyst_", "Garnet_", "Emerald_", "Bluegem_"];
+    const prefix =
+        { 0: "Nooby_", 1: "Decent_", 2: "Superb_", 3: "Ulti_", Z: "Yin_", Y: "Yang_", S: "Tiny_" }[kind] ??
+        (kind === "C" ? gems[Number(id.replace("CogCry", "")) | 0] : "Glitched_");
+    const own = letters();
+    if (kind === "C" || kind === "Y") return `${prefix}Cog`;
+    if (kind === "S") {
+        const what = ["Flaggy", "Build", "XP"][own.indexOf(id.charAt(5))];
+        return `${prefix}T${Math.round(Number(id.substring(6))) + 1}_${what ? `${what}_` : ""}Cog`;
+    }
+    const pair = id.substring(4, 6);
+    if (own.includes(id.charAt(5)))
+        return prefix + ({ ad: "Adjay_", di: "Diggle_", le: "Leff_", ri: "Rite_", up: "Uppy_", do: "Downer_", cn: "Sniper_", co: "Collumm_", ro: "Rowow_" }[pair] ?? "Omni_") + "Cog";
+    return prefix + ({ A0: "", A1: "Average_", A2: "Spur_", A3: "Stacked_", A4: "Deckered_", B0: "Double_", B1: "Trips_", B2: "Trabble_", B3: "Quad_", B4: "Penta_" }[pair] ?? "Mongo_") + "Cog";
+}
+
 export async function compute(family, name, args) {
+    if (family === "runCodeType") return compute("game", "cogName", [name]);
     const formula = FORMULAS[`${family}.${name}`];
     if (!formula) throw new Error(`"${family}.${name}" isn't built yet.`);
     for (;;) {

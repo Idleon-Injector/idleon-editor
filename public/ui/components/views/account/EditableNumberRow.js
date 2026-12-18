@@ -88,7 +88,9 @@ export const EditableNumberRow = ({
         const button = tool("", () => set([line], Number(resolveValue(action.value ?? 0))));
         whenChanged(() => {
             button.textContent = resolveValue(action.label) ?? (action === maxAction ? "Max" : "Reset");
-            button.hidden = Boolean(resolveValue(action.hidden));
+            // A Max that is the cap is the bar's own Max already.
+            const isCap = action === maxAction && Number(resolveValue(action.value)) === line.cap();
+            button.hidden = Boolean(resolveValue(action.hidden)) || isCap;
             button.disabled = Boolean(resolveValue(action.disabled));
         });
         line.extras.push(button);

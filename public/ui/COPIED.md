@@ -1,5 +1,6 @@
 Copied from the Idleon Injector, commit f2f693a42f4e7483449a6cadcc3e2359c4fc700a. Don't edit these here:
 
+- assets/cogs.js
 - assets/icons.js
 - components/Loader.js
 - components/views/account/ClampedLevelRow.js
@@ -12,7 +13,6 @@ Copied from the Idleon Injector, commit f2f693a42f4e7483449a6cadcc3e2359c4fc700a
 - components/views/account/components/AccountRow.injector.js
 - components/views/account/components/AccountSection.js
 - components/views/account/components/AccountToggleRow.js
-- components/views/account/components/BoardEditor.js
 - components/views/account/components/NumberList.js
 - components/views/account/masterclassParts.js
 - components/views/account/royalGuardDomain.js
@@ -51,6 +51,7 @@ Copied from the Idleon Injector, commit f2f693a42f4e7483449a6cadcc3e2359c4fc700a
 - pages/world-3/3d-printer/printer.js
 - pages/world-3/armor-smithy/armor-smithy.js
 - pages/world-3/atom-collider/atom-collider.js
+- pages/world-3/construction/1-buildings.js
 - pages/world-3/death-note/death-note.js
 - pages/world-3/equinox/equinox.js
 - pages/world-3/hat-rack/hat-rack.js
@@ -101,6 +102,7 @@ Copied from the Idleon Injector, commit f2f693a42f4e7483449a6cadcc3e2359c4fc700a
 - pages/world-7/spelunking/2-shop.js
 - pages/world-7/spelunking/3-lore.js
 - pages/world-7/sushi-station/1-general.js
+- pages/world-7/sushi-station/2-station.js
 - pages/world-7/sushi-station/3-shop.js
 - pages/world-7/the-button/button.js
 - pages/world-7/zenith-market/zenith-market.js
