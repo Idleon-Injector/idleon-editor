@@ -564,6 +564,14 @@ h1 {
     font-weight: 500;
     transition: background-color 150ms var(--ease);
 }
+.row__act--word {
+    width: auto;
+    padding-inline: 4px;
+}
+.row__act--word span {
+    width: auto;
+    padding-inline: 16px;
+}
 .is-open .row__act--max span {
     background: #353060;
 }

@@ -1,6 +1,6 @@
 // The screens: login, home, a page, the list of changes, and saving.
 import { download, keepBackup, readBackups } from "./backups.js";
-import { button, closeEditor, closeSearch, edit, go, setDock, updateDock } from "./dock.js";
+import { button, closeEditor, closeSearch, edit, go, setDock, tell, updateDock } from "./dock.js";
 import { checkGoogleLogin, isLoggedIn, logOut, numberIn, readSave, startGoogleLogin, writeFields } from "./idleon.js";
 import { pages } from "./pages.js";
 import { names, readValue } from "./draft.js";
@@ -29,6 +29,7 @@ import {
     pageId,
     putBack,
     readAgain,
+    restoreBackup,
     save,
     showPage,
     state,
@@ -296,22 +297,50 @@ function homeScreen() {
 const when = (at) =>
     new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 async function backupsScreen(isHere) {
+    // A backup goes back in as changes: one line on the list of changes, saved (and backed up first) like any other.
+    const putIn = async (backup, title, from) => {
+        try {
+            const changes = await restoreBackup(backup, title);
+            if (!changes) return tell("Same as your save now.", from);
+            go("changes");
+        } catch (error) {
+            tell(error.message, from);
+        }
+    };
     let list = [];
     let failed = false;
     try {
         const backups = await readBackups(save.uid);
-        list = backups.map((backup) =>
-            h(
-                "button.entry",
-                { type: "button", onclick: () => download(backup) },
-                h("span.entry__name", {}, when(backup.at)),
-                h("small", {}, "Download"),
-            ),
-        );
+        list = backups.map((backup) => {
+            const word = (text, press) => h("button.row__act.row__act--max.row__act--word", { type: "button", onclick: press }, h("span", {}, text));
+            const restore = word("Restore", () => putIn(backup, `Backup from ${when(backup.at)}`, restore));
+            return h(
+                "div.row",
+                {},
+                h("div.row__main", {}, h("span.row__names", {}, h("span.row__title", {}, when(backup.at)))),
+                word("Download", () => download(backup)),
+                restore,
+            );
+        });
     } catch {
         failed = true;
     }
     if (!isHere()) return;
+    const file = h("input", { type: "file", accept: ".json,application/json", hidden: true });
+    const importRow = h("div.row", {}, h("button.row__main", { type: "button", onclick: () => file.click() },
+        h("span.row__names", {}, h("span.row__title", {}, "Import a backup file"), h("span.row__sub", {}, "One you downloaded before"))));
+    file.onchange = async () => {
+        const [picked] = file.files;
+        file.value = "";
+        if (!picked) return;
+        let backup;
+        try {
+            backup = { at: picked.lastModified, save: JSON.parse(await picked.text()) };
+        } catch {
+            return tell("This file isn't a backup.", importRow);
+        }
+        putIn(backup, `Backup file ${picked.name}`, importRow);
+    };
     screen.append(
         h(
             "header.top.top--plain",
@@ -320,6 +349,7 @@ async function backupsScreen(isHere) {
             h("p", {}, "Your save as it was before each change. The last five stay on this phone."),
         ),
         h("div.panel", {}, h(list.length ? "div.rows" : "div", {}, list.length ? list : empty(failed ? "This browser can't keep backups." : "None yet."))),
+        h("div.panel", {}, h("div.rows", {}, importRow, file)),
     );
     setDock({ buttons: [button("Back", back, true)] });
 }
@@ -460,6 +490,9 @@ async function changesScreen(isHere) {
             };
         })
         .filter((group) => group.rows.length);
+    // A backup put back in belongs to no page: its own group, first.
+    const restored = () => changedOthers().filter((other) => !pages.some((page) => page.id === other.page.split("#")[0]));
+    if (restored().length) groups.unshift({ name: "Backups", count: h("small"), counted: () => restored().length, rows: restored().map(otherRow) });
     // Nothing is ever saved without a line here, even if no page shows it any more.
     const loose = loosePaths();
     const title = h("h1");
@@ -472,14 +505,14 @@ async function changesScreen(isHere) {
         next.disabled = !count;
         for (const group of groups) {
             group.rows.forEach((row) => row.update());
-            group.count.textContent = number(countOn(group.page));
+            group.count.textContent = number(group.counted?.() ?? countOn(group.page));
         }
     };
     const panels = groups.map((group) =>
         h(
             "section.panel",
             {},
-            h("h2.band", {}, nameOf(group.page), group.count),
+            h("h2.band", {}, group.name ?? nameOf(group.page), group.count),
             h("div.rows", {}, group.rows.map((row) => row.el)),
         ),
     );
