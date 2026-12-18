@@ -2379,3 +2379,15 @@ a.btn {
 .sushi-fireplace-cell--empty {
     border-color: rgba(255, 255, 255, 0.05);
 }
+
+/* One quiet line under the home page's last panel. */
+.promo {
+    margin: 20px 6px 0;
+    font-size: 0.875rem;
+    color: var(--c-text-muted);
+    text-wrap: pretty;
+}
+.promo a {
+    color: var(--c-accent);
+    font-weight: 600;
+}
