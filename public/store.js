@@ -9,8 +9,10 @@ import {
     openDraft,
     pathsOf,
     putBackPaths,
+    restore,
     withoutChanges,
 } from "./draft.js";
+import { neverWritten } from "./idleon.js";
 import { pages } from "./pages.js";
 
 /** @typedef {{kind: "number"|"switch"|"pick", title: () => string, sub: () => string, now: () => *,
@@ -365,6 +367,23 @@ export const set = (lines, to, bulk) =>
         return refused;
     });
 export const takeBack = (lines) => set(lines, base);
+/**
+ * Puts a backup (from this phone or a file) in as changes: one entry on the list of changes, saved like any other.
+ * Resolves to how many of the save's keys it changes.
+ */
+export const restoreBackup = (backup, title) =>
+    inTurn(async () => {
+        if (backup?.save?.uid !== save.uid || !backup.save.fields || typeof backup.save.fields !== "object")
+            throw new Error("This backup is from another account.");
+        const paths = restore(backup.save.fields, neverWritten);
+        // What was changed before in those parts gave way to the backup.
+        for (const [key, mark] of Object.entries(marks)) if (!mark.paths.some((path) => path in draftChanges())) delete marks[key];
+        if (paths.length) others[`backup-${backup.at}`] = { page: "backups", title, sub: plural(paths.length), paths };
+        staleOthers(new Set());
+        await finish();
+        return paths.length;
+    });
+const plural = (n) => `${n} part${n === 1 ? "" : "s"} of the save`;
 export const copyChanges = (lines) => lines.map((line) => [line, now(line), bulkOf(line)]);
 export async function putBack(copies) {
     const bulks = new Map(copies.map(([line, , bulk]) => [bulk?.id, bulk]));

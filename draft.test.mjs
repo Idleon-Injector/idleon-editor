@@ -1,7 +1,7 @@
 // node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asCharacter, draftChanges, fieldsToWrite, openDraft, putBackPaths, readValue, writeValue } from "./public/draft.js";
+import { asCharacter, draftChanges, fieldsToWrite, openDraft, putBackPaths, readValue, restore, writeValue } from "./public/draft.js";
 import { gga, ggaMany } from "./public/ui/services/api.js";
 
 const int = (value) => ({ integerValue: String(value) });
@@ -128,4 +128,34 @@ test("reads and writes what the save splits over several keys", async () => {
     const kept = structuredClone(draftChanges());
     openDraft(save(), kept);
     assert.deepEqual(draftChanges(), kept);
+});
+
+test("puts a backup back as it was, but not the game's own marks, and never takes a pack away", () => {
+    const now = save();
+    now.fields.BundlesReceived = { stringValue: '{"bun_a":1}' };
+    now.fields.bun_a = int(1);
+    openDraft(now);
+    writeValue("Money", 99);
+    const old = structuredClone(now.fields);
+    old.Money_0 = { doubleValue: 12.5 };
+    old.OptLacc.arrayValue.values[3] = int(7);
+    old.OptLacc.arrayValue.values[26] = int(0);
+    old.OptLacc.arrayValue.values[241] = int(0);
+    old.BundlesReceived = { stringValue: '{"bon_a":1}' };
+    old.bun_a = int(0);
+    old.Nope = int(1);
+    old.Cards0 = int(3); // another kind of value: left alone
+    const keys = restore(old, (key) => /^bun_/.test(key));
+    assert.deepEqual(keys.sort(), ["BundlesReceived", "Money_0", "OptLacc"]);
+    const fields = fieldsToWrite();
+    assert.deepEqual(fields.Money_0, { doubleValue: 12.5 });
+    assert.deepEqual(fields.OptLacc.arrayValue.values[3], int(7));
+    assert.deepEqual(fields.OptLacc.arrayValue.values[26], { doubleValue: 1.5 });
+    assert.deepEqual(fields.OptLacc.arrayValue.values[241], { doubleValue: 1.5 });
+    assert.deepEqual(JSON.parse(fields.BundlesReceived.stringValue), { bon_a: 1, bun_a: 1 });
+    assert.equal("bun_a" in fields || "Nope" in fields || "Cards0" in fields, false);
+    writeValue("OptionsListAccount[4]", 9);
+    assert.equal(fieldsToWrite().OptLacc.arrayValue.values[4].integerValue, "9");
+    putBackPaths(keys);
+    assert.deepEqual(Object.keys(draftChanges()).filter((path) => !path.startsWith("OptLacc[")), []);
 });

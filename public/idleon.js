@@ -158,6 +158,8 @@ export const numberIn = (save, key) => readNumber(save.fields[key]);
 
 // Purchases, server counts and the game's own bookkeeping: never written, whatever a page asks for.
 const NEVER = /^(bun_|ban_|bon_|bin_|ServerGems|CSver|DoOnceREAL|CharSAVED_|TimeAway|PTimeAway_)/;
+/** The keys the editor never writes: also left out when a backup goes back in. */
+export const neverWritten = (key) => NEVER.test(key) || key === "CloudsaveTimer";
 // The packs the game has handed out: one more may come, none goes.
 const onlyAdds = (before, after) => {
     const [had, has] = [before, after].map((raw) => JSON.parse(raw?.stringValue ?? "{}"));

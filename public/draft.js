@@ -132,7 +132,7 @@ export function openDraft(read, kept = {}) {
     originals = {};
     current = {};
     changes = {};
-    for (const [path, { from, to }] of Object.entries(kept)) {
+    for (const [path, { from, to, raw }] of Object.entries(kept)) {
         const [key, ...way] = steps(path);
         const now = at(original(key), way);
         const holder = at(original(key), way.slice(0, -1));
@@ -146,7 +146,7 @@ export function openDraft(read, kept = {}) {
         let next = to;
         if (LETTERS.has(path)) next = merge([...String(from)], [...String(to)], [...String(now)]).join("");
         else if (isNames(now) && isNames(from) && isNames(to)) next = merge(from, to, now);
-        if (!sameAt(path, now, next)) changes[path] = { from: now, to: next };
+        if (!sameAt(path, now, next)) changes[path] = { from: now, to: next, ...(raw && { raw }) };
     }
 }
 export const draftChanges = () => changes;
@@ -244,6 +244,48 @@ export async function pathsOf(task) {
     }
 }
 export const putBackPaths = (paths) => paths.forEach(drop);
+/** A raw value with the raw `leaf` put at `way`. */
+function withLeaf(raw, [step, ...rest], leaf) {
+    if (step === undefined) return leaf;
+    if (raw.arrayValue) {
+        const values = [...raw.arrayValue.values];
+        values[step] = withLeaf(values[step], rest, leaf);
+        return { arrayValue: { values } };
+    }
+    const { fields } = raw.mapValue;
+    return { mapValue: { fields: { ...fields, [step]: withLeaf(fields[step], rest, leaf) } } };
+}
+const rawAt = (raw, way) => way.reduce((at, step) => at?.arrayValue?.values[step] ?? at?.mapValue?.fields[step], raw);
+/**
+ * A backup's values over the save: each key as the backup has it, except what is never written (`never(key)`, and the
+ * game's own marks inside a key, which keep the save's), and the packs received, which only ever add up. Gives the
+ * keys it changed. Changes made before to those keys give way to it.
+ */
+export function restore(fields, never) {
+    const keys = [];
+    for (const [key, backup] of Object.entries(fields)) {
+        if (never(key) || !(key in save.fields) || !backup || typeof backup !== "object") continue;
+        const json = isJson(save.fields[key]);
+        const kind = (raw) => Object.keys(raw)[0]?.replace(/^(integer|double)Value$/, "number");
+        if (json !== isJson(backup) || kind(backup) !== kind(save.fields[key])) continue;
+        let raw = backup;
+        for (const path of NEVER) {
+            const [own, ...way] = steps(path);
+            if (own === key && rawAt(raw, way) !== undefined) raw = withLeaf(raw, way, rawAt(save.fields[key], way));
+        }
+        let to = json ? JSON.parse(raw.stringValue) : plain(raw);
+        if (key === "BundlesReceived") {
+            for (const [code, got] of Object.entries(original(key))) if (Number(got) === 1) to[code] = 1;
+            raw = undefined;
+        }
+        for (const path of Object.keys(changes)) if (steps(path)[0] === key) delete changes[path];
+        delete current[key];
+        if (same(to, original(key))) continue;
+        changes[key] = { from: original(key), to, ...(raw && !json && { raw }) };
+        keys.push(key);
+    }
+    return keys;
+}
 /** Gives a way back to the draft as it is now: a change of many values that fails part way puts them all back. */
 export function snapshot() {
     const before = { ...changes };
@@ -264,7 +306,7 @@ export function fieldsToWrite() {
     for (const [path, { to }] of Object.entries(changes)) {
         const [key, ...way] = steps(path);
         if (isJson(save.fields[key])) fields[key] ??= { stringValue: JSON.stringify(withChanges(key)) };
-        else fields[key] = patched(fields[key] ?? save.fields[key], way, to);
+        else fields[key] = changes[path].raw ?? patched(fields[key] ?? save.fields[key], way, to);
     }
     return fields;
 }
