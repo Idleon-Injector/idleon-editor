@@ -8,6 +8,7 @@ Everything runs in your browser: your login and your save go between your phone 
 
 - Run it: `npx wrangler dev`
 - Test it: `node --test`
+- Phone tests (the editor in a phone-sized browser on a fake game server): `tests/phone/run.mjs`, setup and settings at its top
 
 ## How it fits together
 

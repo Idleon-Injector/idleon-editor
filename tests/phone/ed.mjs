@@ -1,0 +1,56 @@
+// Editor on a fake game server holding a copy of SchiKrom's save. Exports a session; run steps from other files.
+import fs from "node:fs"; import http from "node:http"; import path from "node:path";
+import { chromium } from "playwright-core"; import { fileURLToPath } from "node:url";
+const PUB = fileURLToPath(new URL("../../public", import.meta.url));
+// A real save stays out of the repo: SAVES names a folder of saved copies (the newest is used).
+const B = (process.env.SAVES ?? fileURLToPath(new URL("../../../.scratch/save-editor/data/backups/", import.meta.url))).replace(/[\\/]?$/, "/");
+const csp = fs.readFileSync(PUB + "/_headers", "utf8").match(/Content-Security-Policy: (.*)/)[1];
+const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"] } = {}) {
+    const server = http.createServer((q, r) => {
+        const f = path.join(PUB, q.url.split("?")[0] === "/" ? "index.html" : decodeURIComponent(q.url.split("?")[0]));
+        if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+        r.writeHead(200, { "content-type": types[path.extname(f)] ?? "text/plain", "content-security-policy": csp }); r.end(fs.readFileSync(f));
+    }).listen(0);
+    await new Promise((d) => server.on("listening", d));
+    const url = `http://localhost:${server.address().port}/`;
+    const g = { fields: JSON.parse(fs.readFileSync(B + fs.readdirSync(B).pop(), "utf8")), updateTime: "2026-12-17T18:00:00.000001Z", n: 1, patches: [], mode: "ok", names, login: "ok" };
+    g.bump = () => (g.updateTime = `2026-12-17T18:00:00.0001${String(++g.n).padStart(2, "0")}Z`);
+    const browser = await chromium.launch({ executablePath: process.env.BROWSER, headless: true });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true });
+    const json = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+    await ctx.route(/googleapis\.com|firebaseio\.com/, async (route) => {
+        const q = route.request(), u = q.url();
+        if (q.method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+        if (g.mode === "offline") return route.abort();
+        if (u.includes("device/code")) return json(route, { device_code: "d", user_code: "ABC-DEF-GHI", verification_url: "https://www.google.com/device", interval: 1, expires_in: 1800 });
+        if (u.includes("oauth2.googleapis.com/token")) return g.login === "wait" ? json(route, { error: "authorization_pending" }, 428) : json(route, { id_token: "x" });
+        if (u.includes("signInWithIdp")) return json(route, { idToken: "t", localId: "u1", refreshToken: "r", expiresIn: "3600" });
+        if (u.includes("securetoken")) return g.login === "dead" ? json(route, {}, 400) : json(route, { id_token: "t", user_id: "u1", refresh_token: "r", expires_in: "3600" });
+        if (u.includes("/_uid/")) return json(route, g.names);
+        if (q.method() !== "PATCH") return json(route, { fields: g.fields, updateTime: g.updateTime });
+        const p = new URL(u).searchParams;
+        if (p.get("currentDocument.updateTime") !== g.updateTime) return json(route, {}, 400);
+        if (g.mode === "refuse") return json(route, {}, 403);
+        if (g.mode === "full") return json(route, {}, 500);
+        const { fields } = q.postDataJSON();
+        g.patches.push({ mask: p.getAll("updateMask.fieldPaths"), fields });
+        g.fields = { ...g.fields, ...fields }; g.bump();
+        if (g.mode === "lost") { g.mode = "offline"; return route.abort(); }
+        return json(route, {});
+    });
+    const page = await ctx.newPage(); page.setDefaultTimeout(5000);
+    const errors = [];
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text())); page.on("pageerror", (e) => errors.push("PAGE " + e.message));
+    await new Promise((d) => setTimeout(d, 4000)); // Helium reloads its first page
+    await page.goto(url);
+    if (loggedIn) { await page.evaluate(() => localStorage.setItem("login", "r")); await page.reload(); }
+    const shot = (name) => page.screenshot({ path: `e-${name}.png` });
+    const wait = (ms) => page.waitForTimeout(ms);
+    const row = (title) => page.locator("#pages .row:visible", { hasText: title }).first();
+    const text = (sel) => page.locator(sel).innerText();
+    let bad = 0;
+    const ok = (name, pass, more = "") => { if (!pass) bad++; console.log(pass ? "PASS" : "FAIL", name, pass ? "" : more); };
+    const end = async () => { if (errors.length) console.log("console errors:", [...new Set(errors)].slice(0, 8)); await browser.close(); server.close(); console.log(bad ? bad + " FAILED" : "all ok"); process.exitCode = bad ? 1 : 0; };
+    return { page, ctx, g, url, shot, wait, row, text, ok, end, errors };
+}
