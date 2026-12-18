@@ -169,7 +169,7 @@ async function everywhere(text) {
     closeEditor();
     finds = h("div.finds");
     main.append(finds);
-    scrollTo(0, 0);
+    document.body.scrollTo(0, 0);
     const line = (name, sub, route, then) => {
         const press = () => {
             pending = then;
@@ -331,7 +331,7 @@ async function pageScreen(page, isHere) {
     const wait = h("p.page__wait", { role: "status" }, "Reading");
     screen.append(top, wait);
     for (const other of document.getElementById("pages").children) other.hidden = true;
-    scrollTo(0, 0);
+    document.body.scrollTo(0, 0);
     const shown = await showPage(page);
     if (!isHere()) return;
     wait.remove();
@@ -644,7 +644,7 @@ function saveScreen() {
     );
     setDock({ buttons: look.buttons });
     if (step === "run") look.buttons[0].disabled = true;
-    scrollTo(0, 0);
+    document.body.scrollTo(0, 0);
 }
 
 /* ---------- Login ---------- */
@@ -792,7 +792,7 @@ const spots = {};
 let route;
 let lastY = 0;
 let turn = 0;
-addEventListener("scroll", () => (lastY = scrollY), { passive: true });
+document.body.addEventListener("scroll", () => (lastY = document.body.scrollTop), { passive: true });
 async function render() {
     const next = decodeURIComponent(location.hash.slice(2));
     if (!isLoggedIn() && next !== "login") return location.replace("#/login");
@@ -818,7 +818,7 @@ async function render() {
     const after = await (page ? pageScreen(page, isHere) : (screens[route] ?? homeScreen)(isHere));
     if (!isHere()) return;
     document.title = page ? `${nameOf(page)} - Idleon Editor` : "Idleon Editor";
-    scrollTo(0, pending || ["changes", "save"].includes(route) ? 0 : (spots[route] ?? 0));
+    document.body.scrollTo(0, pending || ["changes", "save"].includes(route) ? 0 : (spots[route] ?? 0));
     if (typeof after === "function") after();
     pending = undefined;
     main.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });

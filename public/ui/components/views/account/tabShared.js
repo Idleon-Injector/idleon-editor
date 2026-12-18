@@ -116,7 +116,7 @@ export const TabbedList = ({
         onTab?.(id);
         changed();
         // From down the list, the new tab starts at its first row.
-        if (el.getBoundingClientRect().top < 0) scrollTo(0, el.getBoundingClientRect().top + scrollY);
+        if (el.getBoundingClientRect().top < 0) document.body.scrollTo(0, el.getBoundingClientRect().top + document.body.scrollTop);
     };
     // More parts than fit beside each other open as a list.
     const asList = Boolean(pick) || tabs.length > 4 || tabs.map((tab) => tab.label).join("").length > 34;

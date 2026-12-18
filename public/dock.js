@@ -347,9 +347,9 @@ function keepInSight() {
     const row = opener.getBoundingClientRect();
     const floor = dock.getBoundingClientRect().top - 12;
     const ceiling = 136;
-    if (row.bottom > floor) scrollBy({ top: row.bottom - floor, behavior: "instant" });
+    if (row.bottom > floor) document.body.scrollBy({ top: row.bottom - floor, behavior: "instant" });
     else if (row.top < ceiling && opener.closest(".row"))
-        scrollBy({ top: row.top - ceiling, behavior: "instant" });
+        document.body.scrollBy({ top: row.top - ceiling, behavior: "instant" });
 }
 
 /* While a number is typed, a press on a row or on the editor's buttons keeps the keyboard up. */
