@@ -16,7 +16,7 @@ w7.sushistation.general w7.sushistation.station w7.sushistation.shop
 w1.anvil# w1.bribes w1.forge w1.oremunchers w1.resourcefund w1.stamps w1.starsigns w1.statues#
 w2.arcade w2.islands w2.killroy w2.postoffice# w2.weeklybosses
 w3.construction.buildings w3.printer# w3.armorsmithy w3.deathnote# w3.hatrack w3.prayers# w3.refinery w3.saltlick w3.traps# w3.worship
-w4.capevine w4.cooking.tables w4.cooking.meals w4.cooking.mastery w4.cooking.spices w4.lab.chips w4.lab.jewels w4.rift
+w4.tome w4.capevine w4.cooking.tables w4.cooking.meals w4.cooking.mastery w4.cooking.spices w4.lab.chips w4.lab.jewels w4.rift
 w5.divinity w5.gaming w5.hole.villagers w5.hole.caverns w5.sailing w5.slab
 w6.beanstalk w6.sneaking w6.summoning
 w7.advicefish w7.clamwork w7.gallery.trophy w7.gallery.nametag w7.glimbo w7.menagerie w7.research.grid

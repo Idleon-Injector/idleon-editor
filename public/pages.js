@@ -45,6 +45,7 @@ export const pages = [
     {"id":"w4.breeding.pets","route":"breeding-pets","name":"Breeding","part":"Pets","where":"World 4","file":"./ui/pages/world-4/breeding/3-pets.js"},
     {"id":"w4.breeding.territory","route":"breeding-territory","name":"Breeding","part":"Territory","where":"World 4","file":"./ui/pages/world-4/breeding/4-territory.js"},
     {"id":"w4.breeding.arena","route":"breeding-arena","name":"Breeding","part":"Arena","where":"World 4","file":"./ui/pages/world-4/breeding/5-arena.js"},
+    {"id":"w4.tome","route":"tome","name":"Tome","where":"World 4","file":"./ui/pages/world-4/tome/tome.js"},
     {"id":"w4.capevine","route":"cape-vine","name":"Cape Vine","where":"World 4","file":"./ui/pages/world-4/cape-vine/cape-vine.js"},
     {"id":"w4.lab.chips","route":"laboratory-chips","name":"Laboratory","part":"Chips","where":"World 4","file":"./ui/pages/world-4/laboratory/chips.js"},
     {"id":"w4.lab.jewels","route":"laboratory-jewels","name":"Laboratory","part":"Jewels","where":"World 4","file":"./ui/pages/world-4/laboratory/jewels.js"},

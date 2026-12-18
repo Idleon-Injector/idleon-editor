@@ -96,15 +96,19 @@ export const ListPanel = ({ body = null, tools = null, toolsLabel = null, setAll
     return el;
 };
 
+// Tabs the editor leaves out for now: the old cog board, which is being remade (Lumi, 2026-12-18).
+const LEFT_OUT = new Set(["Workbench|cogs"]);
 export const TabbedList = ({
-    tabs,
+    name = "",
+    tabs: allTabs,
     tools = null,
     toolsLabel = null,
     setAll = null,
     onTab = null,
     pick = null,
-    activeId = van.state(tabs[0].id),
+    activeId = van.state(allTabs[0].id),
 }) => {
+    const tabs = allTabs.filter((tab) => !LEFT_OUT.has(`${name}|${tab.id}`));
     const openTab = () => tabs.find((tab) => tab.id === activeId.val) ?? tabs[0];
     const panes = new Map(tabs.map((tab) => [tab.id, h("div.rows", {}, toNodes(tab.content))]));
     const pane = () => panes.get(openTab().id);
@@ -135,7 +139,8 @@ export const TabbedList = ({
               (label) => go(tabs.find((tab) => tab.label === label).id),
           );
     for (const tab of tabs) panes.get(tab.id).openTab = () => (asList ? go(tab.id) : bar.show(tab.label));
-    const head = [asList ? h("div.who", {}, bar.el) : bar.el];
+    // One tab left is no choice: no bar for it.
+    const head = tabs.length > 1 ? [asList ? h("div.who", {}, bar.el) : bar.el] : [];
     if (tools || setAll) head.push(toolsTray(pane, { tools, toolsLabel, setAll }, activeId));
     const el = panel(head, [...panes.values()], noMatch(pane));
     whenChanged(() => {
