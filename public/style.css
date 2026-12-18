@@ -76,8 +76,9 @@
     display: none !important;
 }
 /*
- * The page scrolls inside the body, not the browser's own: the address bar then stays where it is, and the bar under
- * the thumb can't come loose from the bottom in a fast swipe (Android Chrome) or stretch with an overscroll.
+ * The page scrolls inside the body, and the body ends where the bar under the thumb begins. A scroller that fills the
+ * screen is taken as the page's own and hides the address bar in a swipe, which shook the bar loose (Chromite, Android).
+ * Ending above the bar, it never is: the address bar stays, and the bar can't move (Lumi's pick, 2026-12-18).
  */
 html {
     height: 100%;
@@ -94,7 +95,7 @@ body {
     font-variant-numeric: lining-nums tabular-nums;
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
-    height: 100%;
+    height: calc(100% - var(--dock, 0px));
     overflow-y: auto;
     overscroll-behavior: none;
 }
@@ -161,7 +162,7 @@ small {
 #main {
     position: relative;
     min-height: 100dvh;
-    padding: 0 var(--side) calc(var(--dock, 0px) + 20px);
+    padding: 0 var(--side) 20px;
     padding-left: max(var(--side), env(safe-area-inset-left));
     padding-right: max(var(--side), env(safe-area-inset-right));
 }
@@ -945,16 +946,6 @@ h1 {
     border-top: 1px solid var(--c-border-strong);
     background: var(--c-bar);
     box-shadow: 0 -14px 28px -18px rgba(0, 0, 0, 0.95);
-}
-/* In a fast swipe the browser's own bar slides and the dock can lag behind it: what shows under it is more bar, never the page. */
-.dock::after {
-    content: "";
-    position: absolute;
-    top: 100%;
-    right: -1px;
-    left: -1px;
-    height: 100vh;
-    background: var(--c-bar);
 }
 @media (min-width: 481px) {
     .dock {
