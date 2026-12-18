@@ -37,5 +37,8 @@ function take(path) {
     }
 }
 for (const page of pages) take(page.file.replace("./ui/", ""));
+// The packs' names: the game keeps them only in its pictures, so the injector's list of them comes along.
+const names = git("show", `${commit}:src/cheats/constants.js`).match(/export const knownBundles = (\[[\s\S]*?\n\]);/)[1];
+writeFileSync(join(OUT, "bundle-names.js"), `// Copied by tools/copy-pages.mjs from the injector's src/cheats/constants.js.\nexport default ${names};\n`);
 writeFileSync(join(OUT, "COPIED.md"), `Copied from the Idleon Injector, commit ${commit}. Don't edit these here:\n\n${copied.sort().map((path) => `- ${path}`).join("\n")}\n`);
 console.log(`${copied.length} files copied, ${seen.size - copied.length} of our own used.`);

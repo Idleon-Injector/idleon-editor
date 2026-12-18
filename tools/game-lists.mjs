@@ -69,6 +69,52 @@ const bestiary = classOf("MonsterDefinitions");
 bestiary.make();
 for (const [id, { h: monster }] of Object.entries(bestiary.monsterDefs.h)) monsters[id] = { Name: monster.Name, AFKtype: monster.AFKtype };
 write("monsters", monsters);
+/* What a pack gives when the server says it was bought (the SERVER_ITEM_BUNDLE message): items, and some account values. */
+function packsOf(game) {
+    const first = game.indexOf('"bun_a"==b[2]?');
+    const end = game.indexOf('1!=a.engine.getGameAttribute("BundlesReceived").h[""+', first);
+    if (first < 0 || end < 0) throw new Error("The game's pack gifts moved: look at SERVER_ITEM_BUNDLE in N.js.");
+    const text = game.slice(first, end).replace(/\s+/g, "");
+    const short = text
+        .replace(/\w+\.engine\.getGameAttribute\("(\w+)"\)/g, "G.$1")
+        .replace(/\w+\._customBlock_(\w+)/g, "$$$1")
+        .replace(/\w+\.asNumber\(/g, "N(")
+        .replace(/new(\w+)/g, "$1").replace(/=l\b/g, "=l");
+    const parts = short.split(/(?=(?:^|:)"(?:bun|bon|ban)_\w"==b\[2\]\?)/);
+    const packs = {};
+    for (let part of parts) {
+        const [, code] = part.match(/^:?"(\w{3}_\w)"==b\[2\]\?/) ?? [];
+        if (!code) continue;
+        if (packs[code]) break; // a second chain further on
+        let body = part.replace(/^:?"\w{3}_\w"==b\[2\]\?/, "");
+        const pack = { slots: 0, gives: [], adds: [], sets: [] };
+        body = body.replace(/^1!=G\.BundlesReceived\.h\.\w+&&\(?/, "");
+        body = body.replace(/(\d+)<=\$OpenInvSpace\(\)&&\(?/, (_, n) => ((pack.slots = +n), ""));
+        body = body.replace(/D\.contains\(G\.InventoryOrder,"Blank"\)&&\(?/, () => ((pack.blank = true), ""));
+        body = body.replace(/\$GiveItem\("(\w+)",(\d+),\w*\)/g, (_, item, n) => (pack.gives.push([item, +n]), ""));
+        body = body.replace(/0>N\(G\.OptionsListAccount\[(\d+)\]\)&&\(G\.OptionsListAccount\[\1\]=0\)/g, (_, i) => ((pack.floor ??= []).push(+i), ""));
+        body = body.replace(/G\.OptionsListAccount\[(\d+)\]=(Math\.(?:floor|round))?\(?N\(G\.OptionsListAccount\[\1\]\)\+(\d+)\)?/g, (_, i, how, k) => (pack.adds.push([+i, +k]), ""));
+        body = body.replace(/G\.OptionsListAccount\[(\d+)\]=(\d+)/g, (_, i, v) => (pack.sets.push([+i, +v]), ""));
+        body = body.replace(/\$ActionBlock\("GiveGiftbox","_",0,0\)/g, () => ((pack.giftboxes = (pack.giftboxes ?? 0) + 1), ""));
+        // A starter pack: its cape on the character, or in the inventory when one is worn, and an outfit put on.
+        const worn = body.indexOf('"Blank"!=G.EquipmentOrder[0][12]?');
+        if (worn >= 0) {
+            const close = "G.EquipmentMap[0][12]=l)";
+            const stop = body.indexOf(close, worn) + close.length;
+            pack.gives.push([body.slice(worn, stop).match(/G\.EquipmentOrder\[0\]\[12\]="(\w+)"/)[1], 1]);
+            body = body.slice(0, worn) + body.slice(stop);
+        }
+        body = body.replace(/G\.EquipmentOrder\[0\]\[15\]="(\w+)",G\.EquipmentQuantity\[0\]\[15\]=1,G\.EquipmentMap\[0\]\[15\]=l/, (_, gown) => (pack.gives.push([gown, 1]), ""));
+        body = body.replace(/u\.analyticsEvent\("\w+"\)/, "");
+        body = body.replace(/G\.BundlesReceived\.h\.(\w+)=1/g, (_, other) => (other === code ? (pack.mark = true) : (pack.marks ??= []).push(other), ""));
+        const left = body.replace(/[(),:]/g, "");
+        if (left) throw new Error(`The game gives ${code} something new: ${left.slice(0, 120)}`);
+        packs[code] = pack;
+    }
+    return packs;
+}
+write("packs", packsOf(game));
+
 // Every file here, so the editor can fetch them ahead while the player looks around (app.js warmUp).
 writeFileSync(join(out, "index.js"), `// Made by tools/game-lists.mjs.\nexport default ${JSON.stringify(readdirSync(out).filter((name) => name !== "index.js"))};\n`);
 console.log(`${count} lists, ${Object.keys(items).length} items, ${Object.keys(monsters).length} monsters`);

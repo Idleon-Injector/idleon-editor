@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 const PAGES = `
 account.player# account.cards account.orion account.poppy account.bubba account.eventshop account.taskboard
-account.upgradevault
+account.upgradevault account.bundles
 classes.compass classes.grimoire classes.tesseract classes.royalarmory
 w2.bubbles w2.cauldrons w2.vials w2.sigils w3.atomcollider w3.equinox w3.library#
 w4.breeding.eggs w4.breeding.upgrades w4.breeding.pets w4.breeding.territory w4.breeding.arena

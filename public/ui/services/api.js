@@ -1,6 +1,8 @@
 // Phone version: the injector's pages read and write the player's save here, not a running game.
 import { nameInPlay, names, readValue, same, snapshot, writeValue } from "../../draft.js";
 import { compute, letterList } from "../../formulas.js";
+import packs from "../../game/packs.js";
+import bundleNames from "../bundle-names.js";
 
 /* The game's own lists, made by tools/game-lists.mjs: a page loads the ones it reads. */
 const LISTS = { "ItemDefinitionsGET.h": "items", "MonsterDefinitionsGET.h": "monsters" };
@@ -100,7 +102,72 @@ export const readComputedMany = (family, name, argSets = []) =>
 const onlyInGame = (what) => async () => {
     throw new Error(`${what} only works with the game running.`);
 };
-export const executeCheatAction = onlyInGame("This");
+/* ---------- Bundles: a pack bought on the save gets what the game gives when the server says it was bought ---------- */
+const STARTERS = new Set(["bon_w", "bon_x", "bon_y"]);
+const received = () => readValue("BundlesReceived") ?? {};
+// The packs in the order the game added them; one the injector has no name for yet goes last, by its code.
+const packCodes = () => [...new Set([...bundleNames.map(([, code]) => code), ...Object.keys(packs)])];
+export const bundlePictureUrl = () => "";
+export async function fetchBundleCatalog() {
+    const have = received();
+    const named = new Map(bundleNames.map(([name, code]) => [code, name]));
+    return packCodes().map((code) => ({
+        code,
+        name: named.get(code) ?? `New pack (${code})`,
+        owned: Number(have[code]) === 1 ? 1 : 0,
+        slots: packs[code]?.gives.length ?? 0,
+        picture: false,
+        notOutYet: false,
+        starter: STARTERS.has(code),
+        waiting: 0,
+    }));
+}
+// A character's empty inventory slots, as the game's OpenInvSpace counts them.
+const freeSlots = (name) => {
+    const order = readValue(`PlayerDATABASE.${name}.InventoryOrder`) ?? [];
+    const amounts = readValue(`PlayerDATABASE.${name}.ItemQuantity`) ?? [];
+    return order.flatMap((item, slot) => (item === "Blank" && Number(amounts[slot]) === 0 ? [slot] : []));
+};
+/*
+ * The game's pack gifts (tools/game-lists.mjs reads them): its items, a starter pack's cape and outfit too, go in one
+ * character's empty inventory slots, the one the editor shows first, else the next with room. ponytail: always a new
+ * slot, where the game would add to a stack it has; stacking needs each item's stack size.
+ */
+function buyPack(code) {
+    if (Number(received()[code]) === 1) return;
+    const pack = packs[code] ?? { gives: [], adds: [], sets: [] };
+    const writes = [];
+    if (pack.gives.length) {
+        const first = nameInPlay();
+        const who = [first, ...names().filter((name) => name !== first)].find((name) => freeSlots(name).length >= pack.gives.length);
+        const n = pack.gives.length;
+        if (!who) throw new Error(`Needs ${n} empty inventory slot${n === 1 ? "" : "s"} on one character.`);
+        const slots = freeSlots(who);
+        pack.gives.forEach(([item, amount], i) => {
+            const at = (field) => `PlayerDATABASE.${who}.${field}[${slots[i]}]`;
+            writes.push({ path: at("InventoryOrder"), value: item }, { path: at("ItemQuantity"), value: amount }, { path: at("ItemMap"), value: {} });
+        });
+    }
+    const ola = (i) => Number(readValue(`OptionsListAccount[${i}]`) ?? 0);
+    for (const [i, value] of pack.sets) writes.push({ path: `OptionsListAccount[${i}]`, value });
+    for (const [i, more] of pack.adds) {
+        const now = pack.floor?.includes(i) ? Math.max(0, ola(i)) : ola(i);
+        writes.push({ path: `OptionsListAccount[${i}]`, value: Math.round(now + more) });
+    }
+    // Gift boxes: the game adds two places to the daily gifts' list for each.
+    if (pack.giftboxes) writes.push({ path: "DailyGifts[3]", value: [...readValue("DailyGifts[3]"), ...Array(2 * pack.giftboxes).fill(0)] });
+    for (const mark of [code, ...(pack.marks ?? [])]) if (Number(received()[mark]) !== 1) writes.push({ path: `BundlesReceived[${mark}]`, value: 1 });
+    return ggaMany(writes).then((result) => {
+        if (!result.ok) throw new Error(result.results.find((each) => !each.ok).error);
+    });
+}
+export const executeCheatAction = async (action) => {
+    const [, verb, code] = String(action).match(/^(buy|unbuy) (\w+)$/) ?? [];
+    if (verb === "buy") return buyPack(code);
+    // A pack bought here goes back with its line; one the save already had stays (the editor only adds packs).
+    if (verb === "unbuy") throw new Error("Your save already has this pack. The editor only adds packs.");
+    throw new Error("This only works with the game running.");
+};
 // No cheats run on a save: every one reads as off (cheats.data.w6.emperor).
 export const fetchCheatStates = async () => ({ data: new Proxy({}, { get: () => new Proxy({}, { get: () => false }) }) });
 export const fetchConfig = onlyInGame("This");

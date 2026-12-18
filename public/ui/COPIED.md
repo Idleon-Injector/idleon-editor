@@ -18,6 +18,7 @@ Copied from the Idleon Injector, commit f2f693a42f4e7483449a6cadcc3e2359c4fc700a
 - components/views/account/royalGuardDomain.js
 - components/views/account/spiceNames.js
 - components/views/account/useFieldEditor.injector.js
+- pages/account/bundles/bundles.js
 - pages/account/cards/cards.js
 - pages/account/clickers/1-orion.js
 - pages/account/clickers/2-poppy.js
