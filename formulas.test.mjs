@@ -59,3 +59,13 @@ test("Gambit: the points' multiplier", { skip }, async () => {
     close(await readComputed("holes", "GambitBonuses", [1]), lg(points));
     close(await readComputed("holes", "GambitBonuses", [8]), 100 * lg(points));
 });
+
+test("Cape Vine: golden vines count the milestones and the Cathie pack", { skip }, async () => {
+    openSchiKrom();
+    const before = await readComputed("stuff2", "GoldCapeVinesOwned", [0, 0]);
+    assert.ok(before >= 1, "the free vine");
+    write({ "OptionsListAccount[669]": 5, "BundlesReceived.ban_o": 0 });
+    const plain = await readComputed("stuff2", "GoldCapeVinesOwned", [0, 0]);
+    write({ "BundlesReceived.ban_o": 1 });
+    assert.equal(await readComputed("stuff2", "GoldCapeVinesOwned", [0, 0]), plain + 3);
+});

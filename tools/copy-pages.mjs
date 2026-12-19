@@ -40,5 +40,7 @@ function take(path) {
     }
 }
 for (const page of pages) take(page.file.replace("./ui/", ""));
-writeFileSync(join(OUT, "COPIED.md"), `Copied from the Idleon Injector, commit ${commit}. Don't edit these here:\n\n${copied.sort().map((path) => `- ${path}`).join("\n")}\n`);
+// The injector is MIT too; its licence asks for its notice to travel with the copies.
+const licence = git("show", `${commit}:LICENSE`);
+writeFileSync(join(OUT, "COPIED.md"), `Copied from the Idleon Injector, commit ${commit}, under its licence (below). Don't edit these here:\n\n${copied.sort().map((path) => `- ${path}`).join("\n")}\n\n## Licence\n\n${licence}`);
 console.log(`${copied.length} files copied, ${seen.size - copied.length} of our own used.`);
