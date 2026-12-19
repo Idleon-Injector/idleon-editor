@@ -173,11 +173,14 @@ function unbuyPack(code) {
 async function redeemGiftCode(code) {
     const i = toIndexedArray((await readCList("GiftCodes")) ?? []).findIndex((row) => row?.[0] === String(code).toUpperCase());
     if (i < 0) throw new Error(`No gift code ${code}.`);
-    if (Number(readValue(`DailyGifts[6][${i}]`)) !== 0) throw new Error("Already redeemed.");
+    // A code newer than the save has no place in the list yet: not redeemed.
+    if (Number(readValue(`DailyGifts[6][${i}]`) ?? 0) !== 0) throw new Error("Already redeemed.");
     const add = (slot, n) => ({ path: `OptionsListAccount[${slot}]`, value: Math.round(Number(readValue(`OptionsListAccount[${slot}]`) ?? 0) + n) });
     const writes = [{ path: `DailyGifts[6][${i}]`, value: 1 }];
     // DOGGIEFTW: event points, cosmic and omega arcade balls.
     if (i === 0) writes.push(add(310, 10), add(324, 5), add(625, 2));
+    // MERRYXMAS (v146): 10 event plays.
+    if (i === 5) writes.push(add(325, 10));
     // DIGDUGWOW, IREADGOOD, GRIFFYBIT: 5 boxes each (two places in the list per box); GRIFFYBIT 300 gems and event points.
     if (i >= 1 && i <= 3) writes.push({ path: "DailyGifts[3]", value: [...readValue("DailyGifts[3]"), ...Array(10).fill(0)] });
     if (i === 3) writes.push({ path: "GemsOwned", value: Math.round(Number(readValue("GemsOwned")) + 300) }, add(310, 10));
