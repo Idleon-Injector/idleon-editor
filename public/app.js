@@ -1,7 +1,7 @@
 // The screens: login, home, a page, the list of changes, and saving.
 import { download, keepBackup, readBackups } from "./backups.js";
 import { button, closeEditor, closeSearch, edit, go, setDock, tell, updateDock } from "./dock.js";
-import { checkGoogleLogin, emailLogin, isLoggedIn, logOut, numberIn, readSave, startGoogleLogin, STEAM_LOGIN, steamLogin, writeFields } from "./idleon.js";
+import { checkAppleLogin, checkGoogleLogin, emailLogin, isLoggedIn, logOut, numberIn, readSave, startAppleLogin, startGoogleLogin, STEAM_LOGIN, steamLogin, writeFields } from "./idleon.js";
 import { pages } from "./pages.js";
 import { names, readValue } from "./draft.js";
 import { codeMark, empty, h, icon, lineTarget, mark, number, opener, plural, read, rowTargets, sheet, valueRow, wordFor } from "./pieces.js";
@@ -690,7 +690,7 @@ function saveScreen() {
 const LOGIN = "pending-login";
 const started = () => JSON.parse(sessionStorage.getItem(LOGIN));
 let loginWords = "";
-let loginWay = null; // "email" or "steam" while that login is open
+let loginWay = null; // "email" or "steam" while that login is open; Google and Apple wait in sessionStorage
 let nextCheck;
 let checking = false;
 let unreached = 0;
@@ -700,7 +700,7 @@ async function checkLogin() {
     if (!login || checking || route !== "login") return;
     checking = true;
     try {
-        const answer = await checkGoogleLogin(login);
+        const answer = await (login.way === "apple" ? checkAppleLogin : checkGoogleLogin)(login);
         if (answer === "done") {
             sessionStorage.removeItem(LOGIN);
             return openAccount();
@@ -718,7 +718,7 @@ async function checkLogin() {
             return render();
         }
         if (++unreached === 3) {
-            loginWords = "Can't reach Google. Check your connection, or allow this site in your blocker.";
+            loginWords = `Can't reach ${login.way === "apple" ? "Apple" : "Google"}. Check your connection, or allow this site in your blocker.`;
             return render();
         }
     } finally {
@@ -733,14 +733,16 @@ function loginScreen() {
     const login = started();
     const words = h("p.small", { role: "alert" }, loginWords);
     loginWords = "";
-    const begin = async (event) => {
-        event.target.disabled = true;
+    // A tap can land on the button's mark or name: the button is the one it was set on.
+    const begin = (start) => async (event) => {
+        const tapped = event.currentTarget;
+        tapped.disabled = true;
         words.textContent = "";
         try {
-            sessionStorage.setItem(LOGIN, JSON.stringify(await startGoogleLogin()));
+            sessionStorage.setItem(LOGIN, JSON.stringify(await start()));
             render();
         } catch (error) {
-            event.target.disabled = false;
+            tapped.disabled = false;
             words.textContent = error.message;
         }
     };
@@ -810,6 +812,15 @@ function loginScreen() {
                   back,
                   words,
               )
+            : login?.way === "apple"
+            ? quiet(
+                  brand(),
+                  h("h1", {}, "Apple login"),
+                  h("p", {}, "Open Apple and log in there. Then come back here."),
+                  h("div.ways", {}, h("a.btn.btn--main", { href: login.url, target: "_blank", rel: "noopener" }, "Open Apple")),
+                  h("button.plain", { type: "button", onclick: restart }, "Other logins"),
+                  words,
+              )
             : login
             ? quiet(
                   brand(),
@@ -828,7 +839,8 @@ function loginScreen() {
                       "div.ways",
                       {},
                       [
-                          ["google", "Google", begin],
+                          ["google", "Google", begin(startGoogleLogin)],
+                          ["apple", "Apple", begin(startAppleLogin)],
                           ["mail", "Email", open("email")],
                           ["steam", "Steam", open("steam")],
                       ].map(([mark, name, press]) => h("button.btn.way", { type: "button", onclick: press }, icon(mark), h("span", {}, name))),

@@ -19,12 +19,20 @@ export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"
     const browser = await chromium.launch({ executablePath: process.env.BROWSER, headless: true });
     const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true });
     const json = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+    // The site's own Apple relay (worker.js): "done" once the player has logged in on Apple's page.
+    await ctx.route(/\/apple\/(code|status)$/, (route) => {
+        if (g.apple === "down") return json(route, {}, 502);
+        if (route.request().url().endsWith("/code")) return json(route, { device_code: "ad", h_nonce: "hn", statusToken: "st" });
+        g.appleAsked = route.request().postData();
+        return json(route, g.apple === "done" ? { id_token: "ai", nonce: "rn" } : { nonce: "rn" });
+    });
     await ctx.route(/googleapis\.com|firebaseio\.com|cloudfunctions\.net/, async (route) => {
         const q = route.request(), u = q.url();
         if (q.method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
         if (g.mode === "offline") return route.abort();
         if (u.includes("device/code")) return json(route, { device_code: "d", user_code: "ABC-DEF-GHI", verification_url: "https://www.google.com/device", interval: 1, expires_in: 1800 });
         if (u.includes("oauth2.googleapis.com/token")) return g.login === "wait" ? json(route, { error: "authorization_pending" }, 428) : json(route, { id_token: "x" });
+        if (u.includes("signInWithIdp")) g.idp = q.postData();
         if (u.includes("signInWithIdp")) return json(route, { idToken: "t", localId: "u1", refreshToken: "r", expiresIn: "3600" });
         // Email: "right" is the password; Steam: an address signed "good" works once.
         if (u.includes("signInWithPassword")) return g.login === "many" ? json(route, { error: { message: "TOO_MANY_ATTEMPTS_TRY_LATER" } }, 400) : JSON.parse(q.postData()).password === "right" ? json(route, { idToken: "t", localId: "u1", refreshToken: "r", expiresIn: "3600" }) : json(route, { error: { message: "INVALID_LOGIN_CREDENTIALS" } }, 400);

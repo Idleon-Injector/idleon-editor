@@ -141,6 +141,54 @@ export const emailLogin = (email, password) =>
         (why) => /INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND|INVALID_PASSWORD|INVALID_EMAIL|MISSING_PASSWORD/.test(why) && "Wrong email or password. Use the same as in the game."
     );
 
+/**
+ * Starts an Apple login: the player logs in on Apple's page (`url`) while `checkAppleLogin` is asked again. Apple
+ * answers the game, not us, and the game's two services are asked through this site's own relay (worker.js).
+ */
+export const startAppleLogin = async () => {
+    const { ok, body } = await request("/apple/code", { method: "POST" });
+    if (!ok || !body?.device_code) throw new Error("Apple login isn't working right now. Try again later.");
+    return {
+        way: "apple",
+        deviceCode: body.device_code,
+        statusToken: body.statusToken,
+        url: `https://appleid.apple.com/auth/authorize?${new URLSearchParams({
+            client_id: "com.lavaflame.idleon.service.signin",
+            nonce: body.h_nonce,
+            redirect_uri: "https://us-central1-idlemmo.cloudfunctions.net/xapsi",
+            response_mode: "form_post",
+            response_type: "code id_token",
+            scope: "email",
+            code: body.device_code,
+            state: body.statusToken,
+        })}`,
+        interval: 3,
+        // ponytail: Apple doesn't say how long a start lasts; 10 minutes is enough to log in.
+        endsAt: Date.now() + 600000,
+    };
+};
+
+/** One check of a started Apple login: "waiting" or "done". */
+export const checkAppleLogin = async ({ deviceCode, statusToken, endsAt }) => {
+    if (Date.now() > endsAt) throw new Error("The login ran out. Start again.");
+    const { ok, body } = await request("/apple/status", {
+        method: "POST",
+        body: new URLSearchParams({ device_code: deviceCode, statusToken }),
+    });
+    if (!ok) throw new Error("Apple login stopped. Start again.");
+    if (!body?.id_token) return "waiting";
+    await signIn(
+        "signInWithIdp",
+        {
+            postBody: new URLSearchParams({ id_token: body.id_token, nonce: body.nonce, providerId: "apple.com" }).toString(),
+            requestUri: "http://localhost",
+            autoCreate: false,
+        },
+        (why) => /USER_NOT_FOUND|EMAIL_NOT_FOUND/.test(why) && "No Idleon account uses this Apple login. Use the same login as in the game."
+    );
+    return "done";
+};
+
 /* Steam sends the player back to the game's own page only, so the player brings that page's address here. */
 const STEAM_PAGE = "https://www.legendsofidleon.com/steamsso/";
 export const STEAM_LOGIN = `https://steamcommunity.com/openid/login?${new URLSearchParams({

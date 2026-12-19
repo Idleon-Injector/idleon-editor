@@ -9,7 +9,7 @@ const logIn = (page) => page.locator("form .btn--main").tap();
     let sent = 0;
     page.on("request", (q) => q.url().includes("signInWithPassword") && sent++);
     await wait(600);
-    ok("three logins offered", (await page.locator(".ways .btn").count()) === 3);
+    ok("four logins offered", (await page.locator(".ways .btn").count()) === 4);
     await page.screenshot({ path: "logins-ways.png" });
     await page.getByRole("button", { name: "Email", exact: true }).tap(); await wait(200);
     await page.screenshot({ path: "logins-email.png" });
@@ -38,7 +38,7 @@ const logIn = (page) => page.locator("form .btn--main").tap();
     ok("Open Steam goes to Steam's login for the game's page", ((await page.getByRole("link", { name: "Open Steam" }).getAttribute("href")) ?? "").startsWith("https://steamcommunity.com/openid/login?") && (await page.getByRole("link", { name: "Open Steam" }).getAttribute("href")).includes("legendsofidleon.com%2Fsteamsso%2F"));
     await page.screenshot({ path: "logins-steam.png" });
     await page.getByRole("button", { name: "Other logins" }).tap(); await wait(200);
-    ok("Other logins goes back", (await page.locator(".ways .btn").count()) === 3);
+    ok("Other logins goes back", (await page.locator(".ways .btn").count()) === 4);
     await page.getByRole("button", { name: "Steam", exact: true }).tap(); await wait(200);
     const field = "The address Steam sent you to";
     await typeIn(page, field, "hello"); await logIn(page); await wait(300);
@@ -58,5 +58,25 @@ const logIn = (page) => page.locator("form .btn--main").tap();
     await typeIn(page, "The address Steam sent you to", "https://www.legendsofidleon.com/steamsso/?openid.claimed_id=https%3A%2F%2Fsteamcommunity.com%2Fopenid%2Fid%2F1&openid.response_nonce=n&openid.signed=s&openid.sig=good");
     await logIn(page); await wait(800);
     ok("used address said", (await screen(s)).includes("used already"), await screen(s));
+    await end();
+}
+{
+    // Apple: the start fails once and can be tried again; then Apple's page is opened and the login ends when it's done.
+    const s = await start({ loggedIn: false }); const { page, g, wait, ok, end } = s;
+    await wait(600);
+    const apple = page.getByRole("button", { name: "Apple", exact: true });
+    ok("Apple offered", (await page.locator(".ways .btn").count()) === 4);
+    g.apple = "down"; await apple.locator("span").last().tap(); await wait(500);
+    ok("a failed start is said", (await screen(s)).includes("Apple login isn't working"), await screen(s));
+    ok("Apple can be tapped again", !(await apple.isDisabled()));
+    g.apple = "wait"; await apple.tap(); await wait(500);
+    const href = (await page.getByRole("link", { name: "Open Apple" }).getAttribute("href")) ?? "";
+    ok("Open Apple goes to Apple for the game", href.startsWith("https://appleid.apple.com/auth/authorize?") && href.includes("nonce=hn") && href.includes("state=st") && href.includes("com.lavaflame.idleon.service.signin"), href);
+    await page.screenshot({ path: "logins-apple.png" });
+    await wait(3500);
+    ok("waits while the player is on Apple", (await screen(s)).includes("Apple login") && g.appleAsked === "device_code=ad&statusToken=st", g.appleAsked);
+    g.apple = "done"; await wait(4000);
+    ok("game's server gets Apple's login with its nonce", /id_token=ai/.test(g.idp) && /nonce=rn/.test(g.idp) && /providerId=apple\.com/.test(g.idp), g.idp);
+    ok("account opens", (await screen(s)).includes("SchiKrom1"), await screen(s));
     await end();
 }
