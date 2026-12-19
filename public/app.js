@@ -1,7 +1,7 @@
 // The screens: login, home, a page, the list of changes, and saving.
 import { download, keepBackup, readBackups } from "./backups.js";
 import { button, closeEditor, closeSearch, edit, go, setDock, tell, updateDock } from "./dock.js";
-import { checkGoogleLogin, isLoggedIn, logOut, numberIn, readSave, startGoogleLogin, writeFields } from "./idleon.js";
+import { checkGoogleLogin, emailLogin, isLoggedIn, logOut, numberIn, readSave, startGoogleLogin, STEAM_LOGIN, steamLogin, writeFields } from "./idleon.js";
 import { pages } from "./pages.js";
 import { names, readValue } from "./draft.js";
 import { codeMark, empty, h, icon, lineTarget, mark, number, opener, plural, read, rowTargets, sheet, valueRow, wordFor } from "./pieces.js";
@@ -690,6 +690,7 @@ function saveScreen() {
 const LOGIN = "pending-login";
 const started = () => JSON.parse(sessionStorage.getItem(LOGIN));
 let loginWords = "";
+let loginWay = null; // "email" or "steam" while that login is open
 let nextCheck;
 let checking = false;
 let unreached = 0;
@@ -755,8 +756,61 @@ function loginScreen() {
         sessionStorage.removeItem(LOGIN);
         render();
     };
+    const open = (way) => () => {
+        loginWay = way;
+        render();
+    };
+    // Email and Steam end in one tap on Log in; the fields stay as typed when the server says no.
+    const send = (fields, logIn) => {
+        const form = h("form.login-form", {}, fields, h("button.btn.btn--main", { type: "submit" }, "Log in"));
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const submit = form.querySelector("[type=submit]");
+            if (submit.disabled) return;
+            submit.disabled = true;
+            submit.textContent = "Logging in…";
+            words.textContent = "";
+            try {
+                await logIn(...[...form.elements].filter((el) => el.tagName === "INPUT").map((el) => el.value));
+                loginWay = null;
+                return openAccount();
+            } catch (error) {
+                words.textContent = error.message;
+            }
+            submit.disabled = false;
+            submit.textContent = "Log in";
+        });
+        return form;
+    };
+    const field = (props) => h("input.login-field", { required: true, spellcheck: false, autocapitalize: "off", ...props });
+    const back = h("button.plain", { type: "button", onclick: open(null) }, "Other logins");
     screen.append(
-        login
+        !login && loginWay === "email"
+            ? quiet(
+                  brand(),
+                  h("h1", {}, "Email login"),
+                  h("p", {}, "The email and password you use in the game."),
+                  send(
+                      [
+                          field({ type: "email", name: "email", autocomplete: "username", placeholder: "Email", "aria-label": "Email" }),
+                          field({ type: "password", name: "password", autocomplete: "current-password", placeholder: "Password", "aria-label": "Password" }),
+                      ],
+                      emailLogin,
+                  ),
+                  back,
+                  words,
+              )
+            : !login && loginWay === "steam"
+            ? quiet(
+                  brand(),
+                  h("h1", {}, "Steam login"),
+                  h("p", {}, "Log in on Steam. It sends you to a legendsofidleon.com page: copy that page's whole address, come back and paste it here."),
+                  h("div.ways", {}, h("a.btn", { href: STEAM_LOGIN, target: "_blank", rel: "noopener" }, "Open Steam")),
+                  send([field({ type: "text", inputmode: "url", name: "address", autocomplete: "off", placeholder: "Paste the address", "aria-label": "The address Steam sent you to" })], steamLogin),
+                  back,
+                  words,
+              )
+            : login
             ? quiet(
                   brand(),
                   h("h1", {}, "Your code"),
@@ -770,7 +824,7 @@ function loginScreen() {
                   brand(),
                   h("h1", {}, "Log in"),
                   h("p", {}, "Use the same login as in the game."),
-                  h("div.ways", {}, button("Google", begin, true)),
+                  h("div.ways", {}, button("Google", begin, true), button("Email", open("email")), button("Steam", open("steam"))),
                   words,
                   h("p.small", {}, "Not made by or connected to the game's developer."),
               ),

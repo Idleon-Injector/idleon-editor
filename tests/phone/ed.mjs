@@ -14,18 +14,22 @@ export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"
     }).listen(0);
     await new Promise((d) => server.on("listening", d));
     const url = `http://localhost:${server.address().port}/`;
-    const g = { fields: JSON.parse(fs.readFileSync(B + fs.readdirSync(B).pop(), "utf8")), updateTime: "2026-12-17T18:00:00.000001Z", n: 1, patches: [], mode: "ok", names, login: "ok" };
+    const g = { fields: JSON.parse(fs.readFileSync(B + fs.readdirSync(B).pop(), "utf8")), updateTime: "2026-12-17T18:00:00.000001Z", n: 1, patches: [], mode: "ok", names, login: "ok", steamUsed: 0 };
     g.bump = () => (g.updateTime = `2026-12-17T18:00:00.0001${String(++g.n).padStart(2, "0")}Z`);
     const browser = await chromium.launch({ executablePath: process.env.BROWSER, headless: true });
     const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true });
     const json = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
-    await ctx.route(/googleapis\.com|firebaseio\.com/, async (route) => {
+    await ctx.route(/googleapis\.com|firebaseio\.com|cloudfunctions\.net/, async (route) => {
         const q = route.request(), u = q.url();
         if (q.method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
         if (g.mode === "offline") return route.abort();
         if (u.includes("device/code")) return json(route, { device_code: "d", user_code: "ABC-DEF-GHI", verification_url: "https://www.google.com/device", interval: 1, expires_in: 1800 });
         if (u.includes("oauth2.googleapis.com/token")) return g.login === "wait" ? json(route, { error: "authorization_pending" }, 428) : json(route, { id_token: "x" });
         if (u.includes("signInWithIdp")) return json(route, { idToken: "t", localId: "u1", refreshToken: "r", expiresIn: "3600" });
+        // Email: "right" is the password; Steam: an address signed "good" works once.
+        if (u.includes("signInWithPassword")) return g.login === "many" ? json(route, { error: { message: "TOO_MANY_ATTEMPTS_TRY_LATER" } }, 400) : JSON.parse(q.postData()).password === "right" ? json(route, { idToken: "t", localId: "u1", refreshToken: "r", expiresIn: "3600" }) : json(route, { error: { message: "INVALID_LOGIN_CREDENTIALS" } }, 400);
+        if (u.includes("/asil")) { g.asil = JSON.parse(q.postData()).data; return json(route, { result: g.asil.sig === "good" && !g.steamUsed++ ? "ct" : {} }); }
+        if (u.includes("signInWithCustomToken")) return JSON.parse(q.postData()).token === "ct" ? json(route, { idToken: "t", localId: "u1", refreshToken: "r", expiresIn: "3600" }) : json(route, {}, 400);
         if (u.includes("securetoken")) return g.login === "dead" ? json(route, {}, 400) : json(route, { id_token: "t", user_id: "u1", refresh_token: "r", expires_in: "3600" });
         if (u.includes("/_uid/")) return json(route, g.names);
         if (q.method() !== "PATCH") return json(route, { fields: g.fields, updateTime: g.updateTime });
@@ -51,6 +55,6 @@ export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"
     const text = (sel) => page.locator(sel).innerText();
     let bad = 0;
     const ok = (name, pass, more = "") => { if (!pass) bad++; console.log(pass ? "PASS" : "FAIL", name, pass ? "" : more); };
-    const end = async () => { if (errors.length) console.log("console errors:", [...new Set(errors)].slice(0, 8)); await browser.close(); server.close(); console.log(bad ? bad + " FAILED" : "all ok"); process.exitCode = bad ? 1 : 0; };
+    const end = async () => { if (errors.length) console.log("console errors:", [...new Set(errors)].slice(0, 8)); await browser.close(); server.close(); console.log(bad ? bad + " FAILED" : "all ok"); if (bad) process.exitCode = 1; };
     return { page, ctx, g, url, shot, wait, row, text, ok, end, errors };
 }
