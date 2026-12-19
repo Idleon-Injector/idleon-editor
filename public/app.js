@@ -824,7 +824,15 @@ function loginScreen() {
                   brand(),
                   h("h1", {}, "Log in"),
                   h("p", {}, "Use the same login as in the game."),
-                  h("div.ways", {}, button("Google", begin, true), button("Email", open("email")), button("Steam", open("steam"))),
+                  h(
+                      "div.ways",
+                      {},
+                      [
+                          ["google", "Google", begin],
+                          ["mail", "Email", open("email")],
+                          ["steam", "Steam", open("steam")],
+                      ].map(([mark, name, press]) => h("button.btn.way", { type: "button", onclick: press }, icon(mark), h("span", {}, name))),
+                  ),
                   words,
                   h("p.small", {}, "Not made by or connected to the game's developer."),
               ),

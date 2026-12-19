@@ -1,14 +1,14 @@
 import { start } from "./ed.mjs";
 const s = await start({ loggedIn: false }); const { page, g, shot, wait, row, text, ok, end } = s;
 const go = async (r) => { await page.evaluate((x) => (location.hash = "#/" + x), r); await wait(600); };
-const field = page.locator(".field__input"); const big = page.locator(".btn--main:visible");
+const field = page.locator(".field__input"); const big = page.locator(".btn--main:visible"); const google = page.getByRole("button", { name: "Google", exact: true });
 g.login = "wait"; await wait(600); await shot("login");
-await big.tap(); await wait(500); await shot("code"); ok("code shown", (await text("#screen")).includes("ABC-DEF-GHI"));
+await google.tap(); await wait(500); await shot("code"); ok("code shown", (await text("#screen")).includes("ABC-DEF-GHI"));
 await page.reload(); await wait(600); ok("code survives a reload", (await text("#screen")).includes("ABC-DEF-GHI"));
 g.names = ["Somebody"]; g.login = "ok"; await wait(2500);
 ok("any account opens", (await text("#screen")).includes("Somebody"), await text("#screen"));
 await page.locator("text=Log out").tap(); await wait(600);
-g.names = ["SchiKrom1"]; await big.tap(); await wait(2500); ok("login opens home", (await text("#screen")).includes("SchiKrom1"), await text("#screen"));
+g.names = ["SchiKrom1"]; await google.tap(); await wait(2500); ok("login opens home", (await text("#screen")).includes("SchiKrom1"), await text("#screen"));
 await page.setViewportSize({ width: 340, height: 600 });
 await go("stamps");
 // search on this page
@@ -41,7 +41,7 @@ ok("the game's own exalt and level stay", ex.includes("_1") && ex.length === 2 &
 await go("stamps"); 
 await page.locator(".tab", { hasText: "Combat" }).tap(); await row("Sword Stamp").locator("button.row__main").tap(); await field.fill("201"); await wait(200);
 await page.reload(); await wait(900); ok("run-out login asks again", (await text("#screen")).includes("Log in"), await text("#screen"));
-g.login = "ok"; await big.tap(); await wait(2500); ok("changes still there after login", (await text("#screen")).includes("201"), await text("#screen"));
+g.login = "ok"; await google.tap(); await wait(2500); ok("changes still there after login", (await text("#screen")).includes("201"), await text("#screen"));
 await go("changes"); ok("the change is listed", (await text("#screen")).includes("201"), await text("#screen")); await shot("small-receipt");
 // take all off the list
 await page.locator(".row__act--remove").first().tap(); await wait(400); ok("empty list can't be saved", await big.isDisabled()); await shot("gone");

@@ -1588,6 +1588,22 @@ input::placeholder {
 .login-code .tool {
     border-radius: 10px;
 }
+/* The three logins: equal, each led by its own mark in one column, the names lined up after it. */
+.way {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 56px;
+    padding: 0 24px;
+    text-align: left;
+}
+.way .icon {
+    width: 24px;
+    height: 24px;
+}
+.way .icon--mail {
+    color: var(--c-accent);
+}
 .login-form {
     display: grid;
     gap: 10px;

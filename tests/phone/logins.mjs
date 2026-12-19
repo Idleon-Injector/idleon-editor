@@ -10,6 +10,7 @@ const logIn = (page) => page.locator("form .btn--main").tap();
     page.on("request", (q) => q.url().includes("signInWithPassword") && sent++);
     await wait(600);
     ok("three logins offered", (await page.locator(".ways .btn").count()) === 3);
+    await page.screenshot({ path: "logins-ways.png" });
     await page.getByRole("button", { name: "Email", exact: true }).tap(); await wait(200);
     await page.screenshot({ path: "logins-email.png" });
     await logIn(page); await wait(300);

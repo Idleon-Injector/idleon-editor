@@ -2,7 +2,7 @@
 import { start } from "./ed.mjs";
 const s = await start({ loggedIn: false }); const { page, g, wait, ok, end, text } = s;
 g.login = "wait"; await wait(600);
-await page.locator(".btn--main:visible").tap(); await wait(500);
+await page.getByRole("button", { name: "Google", exact: true }).tap(); await wait(500);
 g.mode = "offline"; await wait(4500);
 ok("says Google can't be reached", (await text("#screen")).includes("Can't reach Google"), await text("#screen"));
 ok("code still shown", (await text("#screen")).includes("ABC-DEF-GHI"));
