@@ -125,11 +125,13 @@ const signIn = async (way, fields, refused) => {
     }
     keepLogin({
         idToken: login.body.idToken,
-        uid: login.body.localId,
+        // A Steam login's answer doesn't name the account; the login itself does.
+        uid: login.body.localId ?? accountOf(login.body.idToken),
         refreshToken: login.body.refreshToken,
         seconds: login.body.expiresIn,
     });
 };
+const accountOf = (token) => JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).user_id;
 
 /** Logs in with the email and password the player uses in the game. They go to the game's server only. */
 export const emailLogin = (email, password) =>

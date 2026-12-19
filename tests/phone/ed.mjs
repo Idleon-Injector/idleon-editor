@@ -29,8 +29,10 @@ export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"
         // Email: "right" is the password; Steam: an address signed "good" works once.
         if (u.includes("signInWithPassword")) return g.login === "many" ? json(route, { error: { message: "TOO_MANY_ATTEMPTS_TRY_LATER" } }, 400) : JSON.parse(q.postData()).password === "right" ? json(route, { idToken: "t", localId: "u1", refreshToken: "r", expiresIn: "3600" }) : json(route, { error: { message: "INVALID_LOGIN_CREDENTIALS" } }, 400);
         if (u.includes("/asil")) { g.asil = JSON.parse(q.postData()).data; return json(route, { result: g.asil.sig === "good" && !g.steamUsed++ ? "ct" : {} }); }
-        if (u.includes("signInWithCustomToken")) return JSON.parse(q.postData()).token === "ct" ? json(route, { idToken: "t", localId: "u1", refreshToken: "r", expiresIn: "3600" }) : json(route, {}, 400);
+        if (u.includes("signInWithCustomToken")) return JSON.parse(q.postData()).token === "ct" ? json(route, { idToken: "h." + Buffer.from(JSON.stringify({ user_id: "u1" })).toString("base64url") + ".s", refreshToken: "r", expiresIn: "3600" }) : json(route, {}, 400); // like the real one: no localId
         if (u.includes("securetoken")) return g.login === "dead" ? json(route, {}, 400) : json(route, { id_token: "t", user_id: "u1", refresh_token: "r", expires_in: "3600" });
+        // Only the logged-in account's save is there.
+        if (!/\/_uid\/u1\.json|\/_data\/u1|\/_comp\/u1\.json/.test(u)) return json(route, {}, 404);
         if (u.includes("/_uid/")) return json(route, g.names);
         if (q.method() !== "PATCH") return json(route, { fields: g.fields, updateTime: g.updateTime });
         const p = new URL(u).searchParams;
