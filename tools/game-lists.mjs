@@ -69,6 +69,8 @@ for (const name of ["ItemDefinitions", "ItemDefinitions2", "ItemDefinitions3", "
             displayName: item.displayName,
             ...(/^Stamp[ABC]\d/.test(id) && { desc_line1: item.desc_line1 }),
             ...(storage.has(id) && { ID: item.ID, lvReqToCraft: item.lvReqToCraft }),
+            // The capes (World 4 > Cape Vine): the page lists them by these two.
+            ...(item.typeGen === "aCape" && { typeGen: item.typeGen, lvReqToCraft: item.lvReqToCraft }),
         };
 }
 write("items", items);

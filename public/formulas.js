@@ -272,6 +272,8 @@ const FORMULAS = {
     "player.expRequired": ([index, level]) => getPlayerExpRequired(index, level),
     // The pages ask the game to count again after a change; a save is counted when the game opens it.
     "stuff2.ResFund_BonTOT": () => 0,
+    /* World 4 > Cape Vine (game v146): the free vine, the milestones, the Cathie pack's 3 and the Event Shop's. */
+    "stuff2.GoldCapeVinesOwned": () => Math.round(1 + N(OLA(669)) + 3 * pack("ban_o") + eventShopOwned(69)),
     "minehead.Button_Bonuses": () => 0,
 
     "cookingMastery.isMasteryUnlocked": () => (N(G("Rift")?.[0]) > 58 || companion(87) > 0.1 ? 1 : 0),
