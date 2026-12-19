@@ -1,5 +1,5 @@
 // Login and save access for the player's own Idleon account. Everything runs in the browser: the only servers it talks
-// to are Google's login and the game's own Firebase project. Errors carry a message written for the player.
+// to are Google's login, Steam's, and the game's own Firebase project. Errors carry a message written for the player.
 
 // The game's public web settings and the Google login its desktop version uses; both ship inside the game.
 const API_KEY = "AIzaSyAU62kOE6xhSrFqoXQPv6_WHxYilmoUxDk";
@@ -96,32 +96,83 @@ export const checkGoogleLogin = async ({ deviceCode, endsAt }) => {
         if (body?.error === "access_denied") throw new Error("Login was cancelled. Start again.");
         throw new Error("Google didn't accept the code. Start again.");
     }
-    const login = await request(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=${API_KEY}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
+    await signIn(
+        "signInWithIdp",
+        {
             postBody: new URLSearchParams({ id_token: body.id_token, providerId: "google.com" }).toString(),
             requestUri: "http://localhost",
-            returnSecureToken: true,
             // A login the player never used in the game must not make a new, empty account.
             autoCreate: false,
-        }),
+        },
+        (why) => /USER_NOT_FOUND|EMAIL_NOT_FOUND/.test(why) && "No Idleon account uses this Google login. Use the same login as in the game."
+    );
+    return "done";
+};
+
+/* Ends every way of logging in: the game's server swaps what the player brought for a login. `refused` turns its
+   reason into the player's words, or gives nothing for the usual one. */
+const signIn = async (way, fields, refused) => {
+    const login = await request(`https://identitytoolkit.googleapis.com/v1/accounts:${way}?key=${API_KEY}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...fields, returnSecureToken: true }),
     });
     if (!login.ok || !login.body?.idToken) {
-        const missing = /USER_NOT_FOUND|EMAIL_NOT_FOUND/.test(login.body?.error?.message ?? "");
-        throw new Error(
-            missing
-                ? "No Idleon account uses this Google login. Use the same login as in the game."
-                : "The game's server refused this login. Try again later."
-        );
+        const why = login.body?.error?.message ?? "";
+        if (/TOO_MANY_ATTEMPTS/.test(why)) throw new Error("Too many tries. Wait a few minutes, then try again.");
+        if (/USER_DISABLED/.test(why)) throw new Error("The game has turned this account off.");
+        throw new Error(refused(why) || "The game's server refused this login. Try again later.");
     }
     keepLogin({
         idToken: login.body.idToken,
-        uid: login.body.localId,
+        // A Steam login's answer doesn't name the account; the login itself does.
+        uid: login.body.localId ?? accountOf(login.body.idToken),
         refreshToken: login.body.refreshToken,
         seconds: login.body.expiresIn,
     });
-    return "done";
+};
+const accountOf = (token) => JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).user_id;
+
+/** Logs in with the email and password the player uses in the game. They go to the game's server only. */
+export const emailLogin = (email, password) =>
+    signIn(
+        "signInWithPassword",
+        { email: email.trim(), password },
+        (why) => /INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND|INVALID_PASSWORD|INVALID_EMAIL|MISSING_PASSWORD/.test(why) && "Wrong email or password. Use the same as in the game."
+    );
+
+/* Steam sends the player back to the game's own page only, so the player brings that page's address here. */
+const STEAM_PAGE = "https://www.legendsofidleon.com/steamsso/";
+export const STEAM_LOGIN = `https://steamcommunity.com/openid/login?${new URLSearchParams({
+    "openid.ns": "http://specs.openid.net/auth/2.0",
+    "openid.claimed_id": "http://specs.openid.net/auth/2.0/identifier_select",
+    "openid.identity": "http://specs.openid.net/auth/2.0/identifier_select",
+    "openid.return_to": STEAM_PAGE,
+    "openid.realm": STEAM_PAGE,
+    "openid.mode": "checkid_setup",
+})}`;
+
+/** Logs in with the address of the page Steam sent the player to. Each address works once. */
+export const steamLogin = async (pasted) => {
+    let address = pasted.trim();
+    // Phones hide the start of the address, so a copy can come without it.
+    if (/^(www\.)?legendsofidleon\.com\/steamsso\//.test(address)) address = `https://www.${address.replace(/^www\./, "")}`;
+    if (!address.startsWith(STEAM_PAGE)) throw new Error("That's not the page Steam sent you to. Copy its whole address.");
+    const fields = new URL(address).searchParams;
+    const claimedId = fields.get("openid.claimed_id")?.match(/\/(\d+)$/)?.[1];
+    const parts = ["openid.response_nonce", "openid.sig", "openid.signed"].map((key) => fields.get(key));
+    if (!claimedId || parts.some((part) => !part)) throw new Error("The address is cut off. Copy all of it.");
+    const [nonce, sig, signed] = parts;
+    const { ok, body } = await request("https://us-central1-idlemmo.cloudfunctions.net/asil", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ data: { claimedId, nonce, assocHandle: fields.get("openid.assoc_handle"), sig, signed } }),
+    });
+    if (!ok) throw new Error("The game's server refused this login. Try again later.");
+    if (typeof body?.result !== "string" || !body.result) {
+        throw new Error("This address was used already or is too old. Log in on Steam again.");
+    }
+    await signIn("signInWithCustomToken", { token: body.result }, () => "");
 };
 
 /** The account's save as the server holds it: character names, raw fields, and when it was last saved. */
