@@ -1,7 +1,11 @@
 {
     "name": "idleon-editor",
     "compatibility_date": "2026-12-17",
-    "assets": { "directory": "./public/" },
+    // Files only, but the Apple login's two calls (see worker.js).
+    "main": "worker.js",
+    "assets": { "directory": "./public/", "binding": "ASSETS", "run_worker_first": ["/apple/*"] },
+    // The Apple relay keeps no logs.
+    "observability": { "enabled": false },
     "routes": [{ "pattern": "idleon-editor.com", "custom_domain": true }],
     // Also keeps the test address, which previews of branches use.
     "workers_dev": true,
