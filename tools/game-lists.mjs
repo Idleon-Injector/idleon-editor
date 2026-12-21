@@ -124,6 +124,19 @@ function packsOf(game) {
     return packs;
 }
 write("packs", packsOf(game));
+// The packs the game sells: those with a picture in its files (its asset list is in N.js). One without is listed but
+// not out yet (Robot Pack in v146), as the injector's catalog says (helpers/bundles.js, notOutYet).
+const OFFER_CARDS = { bon_w: 0, bon_x: 1, bon_y: 2 };
+const pictures = new Set([...game.matchAll(/assets%2Fdata%2F(\w+)\.png/g)].map(([, name]) => name));
+const released = [...new Set([...game.matchAll(/"(b[aiou]n_\w)"/g)].map(([, code]) => code))]
+    .filter((code) => pictures.has(code in OFFER_CARDS ? `OffersBG${OFFER_CARDS[code]}` : code))
+    .sort();
+if (released.length < 50) throw new Error("The game's pack pictures moved: look for assets%2Fdata%2Fbun_a.png in N.js.");
+write("released-packs", released);
+// The newest save version this game opens (it refuses a save from a newer one): the editor saves only up to it.
+const version = Number(/(\d+)>=\w+\.asNumber\(\w+\.engine\.getGameAttribute\("OptionsListAccount"\)\[241\]\)/.exec(game)?.[1]);
+if (!version) throw new Error("The game's version check moved: look for OptionsListAccount[241] in N.js.");
+write("version", version);
 
 // Every file here, so the editor can fetch them ahead while the player looks around (app.js warmUp).
 writeFileSync(join(out, "index.js"), `// Made by tools/game-lists.mjs.\nexport default ${JSON.stringify(readdirSync(out).filter((name) => name !== "index.js"))};\n`);

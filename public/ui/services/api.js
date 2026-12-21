@@ -2,6 +2,7 @@
 import { nameInPlay, names, readValue, same, snapshot, writeValue } from "../../draft.js";
 import { compute, letterList } from "../../formulas.js";
 import packs from "../../game/packs.js";
+import released from "../../game/released-packs.js";
 import bundleNames from "../bundle-names.js";
 import { toIndexedArray } from "../utils/index.js";
 
@@ -118,7 +119,8 @@ export async function fetchBundleCatalog() {
         owned: Number(have[code]) === 1 ? 1 : 0,
         slots: packs[code]?.gives.length ?? 0,
         picture: false,
-        notOutYet: false,
+        // Listed by the game but not sold yet: no picture in its files (tools/game-lists.mjs).
+        notOutYet: !released.includes(code),
         starter: STARTERS.has(code),
         waiting: 0,
     }));
@@ -136,7 +138,8 @@ const freeSlots = (name) => {
  */
 function buyPack(code) {
     if (Number(received()[code]) === 1) return;
-    const pack = packs[code] ?? { gives: [], adds: [], sets: [] };
+    if (!released.includes(code)) throw new Error("Not out yet.");
+    const pack =packs[code] ?? { gives: [], adds: [], sets: [] };
     const writes = [];
     if (pack.gives.length) {
         const first = nameInPlay();
