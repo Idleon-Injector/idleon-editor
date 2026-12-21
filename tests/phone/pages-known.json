@@ -1,5 +1,5 @@
 {
- "about": "Failures pages.mjs expects, so a run reports only new ones. A failure matches an entry when its page id starts with `page`, its message holds `what`, and (if given) its step is `step` and its line holds `line`. `kind`: refusal = the page says no on purpose; gap = a known bug or hole, with why. Take an entry out once the run says GONE.",
+ "about": "Failures pages.mjs expects, so a run reports only new ones. A failure matches an entry when its page id starts with `page`, its message holds `what`, and (if given) its step is `step` and its line holds `line`. `kind`: refusal = the page says no on purpose; design = the game's own form, which the test can't tell from a bug; gap = a known bug or hole, with why. Take an entry out once the run says GONE.",
  "known": [
   { "kind": "refusal", "page": "account.player", "what": "needs the game's server setting", "why": "Research past level 20 is server-gated." },
   { "kind": "refusal", "page": "account.bundles", "what": "Needs room for", "why": "A pack switched off needs room for its items." },
@@ -15,23 +15,12 @@
   { "kind": "refusal", "page": "w3.deathnote", "what": "[DeathNote][World SET] write failed", "why": "The same refusal, also logged by the page as a console error." },
   { "kind": "refusal", "page": "w3.printer", "what": "min 1", "why": "An empty print slot needs an item first." },
   { "kind": "refusal", "page": "w3.printer", "what": "pick an item", "why": "An empty print slot needs an item first." },
+  { "kind": "refusal", "page": "w4.tome", "step": "0", "what": "Can't be 0.", "why": "A record the game keeps as 1 / x or 2 ^ x can't hold 0." },
   { "kind": "refusal", "page": "w5.hole.caverns", "what": "Not in your save yet", "why": "Caverns the test save never opened." },
   { "kind": "refusal", "page": "w5.sailing", "what": "Not in your save yet", "why": "Treasures the test save never found." },
-  { "kind": "gap", "page": "account.taskboard", "what": "shows null, not a number", "why": "Task board lines read nothing; launch-safety makes the page save nothing." },
-  { "kind": "gap", "page": "classes.royalarmory", "what": "shows null, not a number", "why": "Royal Armory; launch-safety makes the page save nothing." },
-  { "kind": "gap", "page": "classes.royalarmory", "what": "RoyalG[", "why": "Royal Armory shortens RoyalG lists; launch-safety makes the page save nothing." },
-  { "kind": "gap", "page": "w7.sushistation.station", "what": "shows null", "why": "Station plates with no tier show no number." },
-  { "kind": "gap", "page": "account.player", "step": "0", "line": "Main level", "what": "That isn't a number.", "why": "Level 0 passes the bar's lowest, then the page refuses it with the wrong words." },
-  { "kind": "gap", "page": "account.poppy", "step": "+1", "what": "shows", "why": "A fraction shown, a whole number written." },
-  { "kind": "gap", "page": "classes.grimoire", "step": "+1", "what": "shows", "why": "A fraction shown, a whole number written." },
-  { "kind": "gap", "page": "classes.royalarmory", "step": "+1", "what": "shows", "why": "A fraction shown, a whole number written." },
-  { "kind": "gap", "page": "w4.cooking.meals", "step": "+1", "what": "shows", "why": "A fraction shown, a whole number written." },
-  { "kind": "gap", "page": "w6.farming", "step": "+1", "what": "shows", "why": "A fraction shown, a whole number written." },
-  { "kind": "gap", "page": "w7.sushistation.general", "step": "+1", "what": "shows", "why": "A fraction shown, a whole number written." },
-  { "kind": "gap", "page": "w5.hole.caverns", "step": "+1", "what": "shows", "why": "A fraction shown, a whole number written." },
-  { "kind": "gap", "page": "w3.deathnote", "step": "+1", "what": "set -", "why": "Some cells show negative kills (the save's kills-left past the goal); +1 stays at 0." },
-  { "kind": "gap", "page": "w4.tome", "step": "0", "what": "Invalid Tome write value", "why": "0 passes the bar's lowest; the page refuses it in developer words." },
-  { "kind": "gap", "page": "w4.capevine", "step": "0", "what": "min ", "why": "The bar's lowest is under the page's own minimum." },
-  { "kind": "gap", "page": "w5.hole.caverns", "step": "+1", "what": "min ", "why": "The bar's lowest is under the page's own minimum." }
+  { "kind": "design", "page": "account.taskboard", "what": "shows null, not a number", "why": "A completed achievement shows Complete, not a number." },
+  { "kind": "design", "page": "classes.royalarmory", "what": "shows null, not a number", "why": "An Empty node's Collected box is blank." },
+  { "kind": "design", "page": "classes.royalarmory", "what": "RoyalG[", "why": "RoyalG[6-13] are the game's unit lists: Populate at 0 and the resets take units off, so they get shorter." },
+  { "kind": "gap", "page": "w7.sushistation.station", "what": "shows null", "why": "Station plates with no tier show no number." }
  ]
 }

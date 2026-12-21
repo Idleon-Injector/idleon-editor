@@ -64,7 +64,8 @@ const linePass = async ({ id, whos, pass }) => {
         const cap = line.cap?.() ?? Infinity;
         const low = line.min?.() ?? 0;
         const up = line.float || line.big ? now + 1 : Math.floor(now) + 1;
-        if (pass === "+1") return up <= cap ? up : undefined;
+        // As the bar's + does: a number the save holds under the lowest (a cavern's -50 Goldust) comes up to it.
+        if (pass === "+1") return up <= cap ? Math.max(up, low) : undefined;
         if (pass === "max") return Number.isFinite(cap) ? cap : undefined;
         return Number.isFinite(low) ? Math.max(0, low) : 0;
     };

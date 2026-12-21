@@ -208,7 +208,11 @@ try {
     for (const [path, to] of Object.entries(mix.changes)) {
         const now = at(cloud.fields, path);
         if (same(now, to)) kept.push(path);
-        else problem(`after the game's save: ${path} is ${JSON.stringify(now)?.slice(0, 80)}, the editor wrote ${JSON.stringify(to)?.slice(0, 80)}`);
+        // Playing uses items (the Refinery takes Pocket Sand from the chest): an amount lower, but not gone, is play.
+        else if (/^(ChestQuantity|ItemQTY_\d+)\[\d+\]$/.test(path) && now > 0 && now < to) {
+            kept.push(path);
+            log(`the game used some: ${path} is ${now}, the editor wrote ${to}`);
+        } else problem(`after the game's save: ${path} is ${JSON.stringify(now)?.slice(0, 80)}, the editor wrote ${JSON.stringify(to)?.slice(0, 80)}`);
     }
     report.steps.push({ step: "game save", kept: kept.length, of: Object.keys(mix.changes).length });
     checkLengths(cloud.fields, Object.keys(cloud.fields)).forEach((text) => problem("after the game's save, item lists: " + text));
