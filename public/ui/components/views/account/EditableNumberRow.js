@@ -28,6 +28,20 @@ const numberOr = (raw) => {
     return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value);
 };
 
+/**
+ * A page's own lowest, for the bar: what its normalize makes of 0 (it may raise it), the bound it names when it refuses
+ * 0 ("min 4", the injector's words for it), or 1 when it takes no 0 at all (a level).
+ * ponytail: a guess from 0 alone; a page whose lowest is past 1 and that refuses 0 without naming it gets 1.
+ */
+const lowestOf = (normalize) => {
+    try {
+        const at = normalize("0");
+        return at === null || at === undefined || Number.isNaN(Number(at)) ? 1 : Math.max(0, Number(at));
+    } catch (error) {
+        return Number(/^min ([\d.]+)$/.exec(error.message)?.[1] ?? 0);
+    }
+};
+
 export const EditableNumberRow = ({
     valueState,
     normalize,
@@ -53,11 +67,17 @@ export const EditableNumberRow = ({
             [text("bonus") ? text("name") : text("sub-label"), renderBadge?.(valueState.val)]
                 .filter((part) => typeof part === "string" && part)
                 .join(", "),
-        now: () => (unset !== null && valueState.val === unset ? null : Number(valueState.val)),
+        // A whole-number row saves the save's 86.4 as 86, so it shows 86.
+        now: () =>
+            unset !== null && valueState.val === unset
+                ? null
+                : inputMode === "int"
+                  ? Math.round(Number(valueState.val))
+                  : Number(valueState.val),
         cap: () => numberOr(cap),
         big: Boolean(inputProps.formatter),
         float: inputMode !== "int",
-        min: () => Number(resolveValue(setAll?.min) ?? 0),
+        min: () => (setAll?.min !== undefined ? Number(resolveValue(setAll.min)) : lowestOf(normalize)),
         of: valueState,
         setAll: Boolean(setAll),
         write: async (value) => {

@@ -10,6 +10,8 @@ RoyalMaps SailChests Sailing SaltLick Spelunk StatueLevels# Summon Sushi Territo
 
 const NAMED = {
     ChestMap: "CMm",
+    // Not the game's: the save keeps ChestMap sparse, with its length beside it.
+    ChestMapLength: "CMmLENGTH",
     CogMap: "CogM",
     CogOrder: "CogO",
     DailyGifts: "DailyGift",

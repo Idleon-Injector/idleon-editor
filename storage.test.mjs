@@ -25,6 +25,7 @@ const save = ({ anna = inventory(22), chest = Array.from({ length: 72 }, (_, i) 
         ChestOrder: list(chest),
         ChestQuantity: list(chest.map((name) => (name.startsWith("Thing") ? 1 : 0))),
         CMm: json({}),
+        CMmLENGTH: { integerValue: "72" },
         BundlesReceived: json({}),
     },
 });
@@ -100,10 +101,25 @@ test("Use all: every bag on every character, every chest, the chest's list grown
     assert.equal(chest[size - 1], "Blank");
     assert.equal(chest[size] ?? "LockedInvSpace", "LockedInvSpace");
     assert.equal(fieldsToWrite().ChestOrder.arrayValue.values.length, chest.length);
+    // The chest's item data grows with it, as the game grows it.
+    assert.equal(fieldsToWrite().CMmLENGTH.integerValue, String(chest.length));
     await executeCheatAction("bags all");
     const status = await readComputed("storage", "status");
     assert.equal(status.bags.everyone, true);
     assert.ok(status.chests.items.every((row) => row.used));
+});
+
+test("Use all never lowers the chest's item data length, and works on a save without one", async () => {
+    const longer = save();
+    longer.fields.CMmLENGTH = { integerValue: "999" };
+    openDraft(longer);
+    await executeCheatAction("chests all");
+    assert.equal(fieldsToWrite().CMmLENGTH, undefined);
+    const none = save();
+    delete none.fields.CMmLENGTH;
+    openDraft(none);
+    await executeCheatAction("chests all");
+    assert.equal(fieldsToWrite().CMmLENGTH, undefined);
 });
 
 test("a chest off moves what was in its slots", async () => {

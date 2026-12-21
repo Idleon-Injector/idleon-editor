@@ -160,6 +160,19 @@ test("puts a backup back as it was, but not the game's own marks, packs included
     assert.deepEqual(Object.keys(draftChanges()).filter((path) => !path.startsWith("OptLacc[")), []);
 });
 
+test("puts a list of names back by place, beside its amounts", () => {
+    const names = (...values) => ({ arrayValue: { values: values.map((value) => ({ stringValue: value })) } });
+    const now = save();
+    now.fields.ChestOrder = names("Copper", "Blank");
+    now.fields.ChestQuantity = { arrayValue: { values: [int(30750), int(0)] } };
+    openDraft(now);
+    const old = { ChestOrder: names("Blank", "Copper"), ChestQuantity: { arrayValue: { values: [int(0), int(30750)] } } };
+    assert.deepEqual(restore(old, () => false).sort(), ["ChestOrder", "ChestQuantity"]);
+    assert.deepEqual(fieldsToWrite().ChestOrder, old.ChestOrder);
+    openDraft(now, structuredClone(draftChanges()));
+    assert.deepEqual(readValue("ChestOrder"), ["Blank", "Copper"], "kept in its order over a save read again");
+});
+
 test("says where the game shadowbans, and only there", () => {
     const said = (path, value) => Boolean(banNote(path, value));
     assert.equal(banNote("Lv0_3[0]", 3000), "Over 2,999 the game shadowbans the account.");

@@ -33,7 +33,8 @@ export const NumberInput = ({ value, mode = "int", formatter, cap = null, disabl
             const words = rowWords(el);
             return words.title ? [labelOf(el, resolveValue(props["aria-label"])), words.sub].filter(Boolean).join(", ") : "";
         },
-        now: () => (String(value.val ?? "").trim() === "" ? null : Number(value.val)),
+        // A whole-number box saves the save's 86.4 as 86 (the pages' toInt), so it shows 86.
+        now: () => (String(value.val ?? "").trim() === "" ? null : mode === "int" ? Math.round(Number(value.val)) : Number(value.val)),
         cap: () => capOf(cap),
         big: Boolean(formatter),
         float: mode !== "int",
