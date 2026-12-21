@@ -22,8 +22,6 @@
   { "kind": "gap", "page": "classes.royalarmory", "what": "shows null, not a number", "why": "Royal Armory; launch-safety makes the page save nothing." },
   { "kind": "gap", "page": "classes.royalarmory", "what": "RoyalG[", "why": "Royal Armory shortens RoyalG lists; launch-safety makes the page save nothing." },
   { "kind": "gap", "page": "w7.sushistation.station", "what": "shows null", "why": "Station plates with no tier show no number." },
-  { "kind": "gap", "page": "account.storage", "what": "CMmLENGTH", "why": "Opening chest slots grows ChestOrder/ChestQuantity but not ChestMap (CMm, CMmLENGTH); the game loads ChestMap at CMmLENGTH." },
-  { "kind": "gap", "page": "whole save", "what": "CMmLENGTH", "why": "The same chest length gap, seen on the whole save at the end." },
   { "kind": "gap", "page": "account.player", "step": "0", "line": "Main level", "what": "That isn't a number.", "why": "Level 0 passes the bar's lowest, then the page refuses it with the wrong words." },
   { "kind": "gap", "page": "account.poppy", "step": "+1", "what": "shows", "why": "A fraction shown, a whole number written." },
   { "kind": "gap", "page": "classes.grimoire", "step": "+1", "what": "shows", "why": "A fraction shown, a whole number written." },

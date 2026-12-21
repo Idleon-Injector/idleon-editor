@@ -296,7 +296,11 @@ async function openSlots() {
             quantity[slot] = 0;
         }
     });
-    await writeAll(slots.flatMap((each) => each.writes()));
+    const writes = slots.flatMap((each) => each.writes());
+    // The game grows the chest's item data with it: a sparse list in the save, its length kept beside it. It loads the
+    // data at that length, so it has to follow the chest's.
+    if (readValue("ChestMapLength") !== chest.order.length) writes.push({ path: "ChestMapLength", value: chest.order.length });
+    await writeAll(writes);
 }
 const bagsPath = (name) => `PlayerDATABASE.${name}.InvBagsUsed`;
 /** The used maps an item is written in: one character's, every character's for a shared bag, or the chests'. */

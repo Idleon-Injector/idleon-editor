@@ -25,6 +25,7 @@ const save = ({ anna = inventory(22), chest = Array.from({ length: 72 }, (_, i) 
         ChestOrder: list(chest),
         ChestQuantity: list(chest.map((name) => (name.startsWith("Thing") ? 1 : 0))),
         CMm: json({}),
+        CMmLENGTH: { integerValue: "72" },
         BundlesReceived: json({}),
     },
 });
@@ -100,6 +101,8 @@ test("Use all: every bag on every character, every chest, the chest's list grown
     assert.equal(chest[size - 1], "Blank");
     assert.equal(chest[size] ?? "LockedInvSpace", "LockedInvSpace");
     assert.equal(fieldsToWrite().ChestOrder.arrayValue.values.length, chest.length);
+    // The chest's item data grows with it, as the game grows it.
+    assert.equal(fieldsToWrite().CMmLENGTH.integerValue, String(chest.length));
     await executeCheatAction("bags all");
     const status = await readComputed("storage", "status");
     assert.equal(status.bags.everyone, true);
