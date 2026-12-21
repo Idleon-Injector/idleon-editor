@@ -30,3 +30,10 @@ test("checkWrite names unnamed places, type changes, flags and limits", () => {
     const typed = checkWrite({ before, after, mask, sent: mask.slice(0, 3), paths: ["StampLv", "GemsOwned", "Lv0_0"], onPurpose: true });
     assert.deepEqual(typed.noted, ["GemsOwned: Over 1,000,000 gems the game shadowbans the account."]);
 });
+
+test("an account slot's 0 that becomes the game's text is no type change", () => {
+    const before = { CloudsaveTimer: n(100), OptLacc: list([0, 0, 0]) };
+    const after = { CloudsaveTimer: n(604900), OptLacc: list([0, "0,COPPER_SET", "7"]) };
+    const { problems } = checkWrite({ before, after, mask: ["OptLacc", "CloudsaveTimer"], sent: ["OptLacc"], paths: ["OptLacc[1]", "OptLacc[2]"], onPurpose: false });
+    assert.deepEqual(problems, ['OptLacc[2] changed type number -> string (0 -> "7")']);
+});

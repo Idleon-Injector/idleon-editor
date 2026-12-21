@@ -144,6 +144,9 @@ export function checkWrite({ before, after, mask, sent, paths, onPurpose }) {
             const shown = (value) => JSON.stringify(value)?.slice(0, 80);
             if (way.at(-1) === "length" && typeof from === "number") problems.push(`${place(key, way.slice(0, -1))} changed length ${from} -> ${to}`);
             else if (!under(path, paths)) problems.push(`${path} changed but no change named it (${shown(from)} -> ${shown(to)})`);
+            // Some account slots hold 0 until the game first adds text to it, as text: 0 then "0,COPPER_SET" (golden
+            // sets, OptLacc[379]) or "0a12" (OptLacc[384]). N.js v146: OptionsListAccount[379] = string(it) + "," + set.
+            else if (key === "OptLacc" && from === 0 && typeof to === "string" && to.startsWith("0")) continue;
             else if (to !== undefined && from !== undefined && from !== null && typeof from !== typeof to)
                 problems.push(`${path} changed type ${typeof from} -> ${typeof to} (${JSON.stringify(from)} -> ${JSON.stringify(to)})`);
         }

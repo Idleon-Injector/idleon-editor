@@ -11,7 +11,6 @@
   { "kind": "refusal", "page": "classes.royalarmory", "what": "no longer on this map", "why": "A unit moved off its map by an earlier change." },
   { "kind": "refusal", "page": "classes.royalarmory", "what": "Not in your save yet", "why": "A unit the test save never had." },
   { "kind": "refusal", "page": "w2.cauldrons", "what": "Not in your save yet", "why": "Cap upgrades the test save never had." },
-  { "kind": "refusal", "page": "w2.bubbles", "what": "OptLacc[384] changed type number -> string", "why": "The slot holds 0 until first used, then the game's own list text." },
   { "kind": "refusal", "page": "w3.deathnote", "what": "Not in your save yet", "why": "Maps a character never visited." },
   { "kind": "refusal", "page": "w3.deathnote", "what": "[DeathNote][World SET] write failed", "why": "The same refusal, also logged by the page as a console error." },
   { "kind": "refusal", "page": "w3.printer", "what": "min 1", "why": "An empty print slot needs an item first." },
@@ -31,7 +30,6 @@
   { "kind": "gap", "page": "w7.sushistation.general", "step": "+1", "what": "shows", "why": "A fraction shown, a whole number written." },
   { "kind": "gap", "page": "w5.hole.caverns", "step": "+1", "what": "shows", "why": "A fraction shown, a whole number written." },
   { "kind": "gap", "page": "w3.deathnote", "step": "+1", "what": "set -", "why": "Some cells show negative kills (the save's kills-left past the goal); +1 stays at 0." },
-  { "kind": "gap", "page": "w3.armorsmithy", "what": "OptLacc[379] changed type number -> string", "why": "The golden sets text starts \"0,\": the page doesn't read the save's untouched 0 as an empty list." },
   { "kind": "gap", "page": "w4.tome", "step": "0", "what": "Invalid Tome write value", "why": "0 passes the bar's lowest; the page refuses it in developer words." },
   { "kind": "gap", "page": "w4.capevine", "step": "0", "what": "min ", "why": "The bar's lowest is under the page's own minimum." },
   { "kind": "gap", "page": "w5.hole.caverns", "step": "+1", "what": "min ", "why": "The bar's lowest is under the page's own minimum." }
