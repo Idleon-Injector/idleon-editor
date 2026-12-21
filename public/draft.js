@@ -299,6 +299,19 @@ export const isShared = (path) => {
     return LETTERS.has(path) || Array.isArray(at(original(key), way));
 };
 
+/* ---------- What the game punishes ---------- */
+// One second into a map the game flags an account over these (research/02-save.md): other players stop seeing it and
+// it can't join a guild. The editor allows them and says so under the value.
+const DEV_ITEMS = new Set(["EquipmentCape1", "Trophy4", "TestObj5", "TestObj16", "EquipmentWeapons2"]);
+const LIMITS = [
+    [/^Lv0_\d+\[0\]$/, (value) => Number(value) > 2999, "Over 2,999 the game shadowbans the account."],
+    [/^GemsOwned$/, (value) => Number(value) > 1e6, "Over 1,000,000 gems the game shadowbans the account."],
+    [/^PVStatList_\d+\[[0-3]\]$/, (value) => Number(value) > 1e9, "Over 1,000,000,000 the game shadowbans the account."],
+    [/^EquipOrder_\d+\[0\]\[\d+\]$/, (value) => DEV_ITEMS.has(value), "Wearing this, the game shadowbans the account."],
+];
+/** The game's shadowban line for `value` at a place in the save ("Lv0_0[0]"), or undefined. */
+export const banNote = (path, value) => LIMITS.find(([place, over]) => place.test(path) && over(value))?.[2];
+
 /** The save's keys that change, each whole and in the format the game wrote it. */
 export function fieldsToWrite() {
     const fields = {};

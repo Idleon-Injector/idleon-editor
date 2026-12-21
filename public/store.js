@@ -3,6 +3,7 @@
 // own writing code into the draft (draft.js).
 import {
     asCharacter,
+    banNote,
     draftChanges,
     fieldsToWrite,
     isShared,
@@ -247,6 +248,9 @@ export const countOn = (entry) =>
     changedOthers().filter((other) => other.page.split("#")[0] === entry.id).length;
 export const countFor = (entry, who) => changedLines().filter((line) => line.page === pageId(entry, who)).length;
 export const bulkOf = (line) => marks[line.key]?.bulk;
+/** The game's shadowban line while a value the line wrote is over the game's limit (draft.js banNote). */
+export const banNoteOf = (line) =>
+    (marks[line.key]?.paths ?? []).map((path) => banNote(path, draftChanges()[path]?.to)).find(Boolean);
 const inDraft = (paths) => paths.some((path) => path in draftChanges());
 export const changedOthers = () => Object.entries(others).filter(([, other]) => inDraft(other.paths)).map(([id, other]) => ({ id, ...other }));
 /** Changes nothing above shows, so the list of changes can still name them. */

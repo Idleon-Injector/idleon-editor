@@ -1,7 +1,7 @@
 // node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asCharacter, draftChanges, fieldsToWrite, openDraft, putBackPaths, readValue, restore, writeValue } from "./public/draft.js";
+import { asCharacter, banNote, draftChanges, fieldsToWrite, openDraft, putBackPaths, readValue, restore, writeValue } from "./public/draft.js";
 import { gga, ggaMany } from "./public/ui/services/api.js";
 
 const int = (value) => ({ integerValue: String(value) });
@@ -158,4 +158,18 @@ test("puts a backup back as it was, but not the game's own marks, packs included
     assert.equal(fieldsToWrite().OptLacc.arrayValue.values[4].integerValue, "9");
     putBackPaths(keys);
     assert.deepEqual(Object.keys(draftChanges()).filter((path) => !path.startsWith("OptLacc[")), []);
+});
+
+test("says where the game shadowbans, and only there", () => {
+    const said = (path, value) => Boolean(banNote(path, value));
+    assert.equal(banNote("Lv0_3[0]", 3000), "Over 2,999 the game shadowbans the account.");
+    assert.equal(said("Lv0_3[0]", 2999), false);
+    assert.equal(said("Lv0_3[1]", 9000), false, "a skill level isn't the main level");
+    assert.equal(said("GemsOwned", 1000001), true);
+    assert.equal(said("GemsOwned", 1000000), false);
+    assert.equal(said("PVStatList_0[3]", 1e9 + 1), true);
+    assert.equal(said("PVStatList_0[4]", 1e12), false, "only STR, AGI, WIS and LUK");
+    assert.equal(said("EquipOrder_2[0][11]", "EquipmentCape1"), true);
+    assert.equal(said("EquipOrder_2[0][11]", "EquipmentCape2"), false);
+    assert.equal(said("EquipOrder_2[1][0]", "TestObj5"), false, "tools aren't worn");
 });
