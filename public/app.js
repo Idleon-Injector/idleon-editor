@@ -3,6 +3,7 @@ import { download, keepBackup, readBackups } from "./backups.js";
 import { button, closeEditor, closeSearch, edit, go, setDock, tell, updateDock } from "./dock.js";
 import { checkAppleLogin, checkGoogleLogin, emailLogin, isLoggedIn, logOut, numberIn, readSave, startAppleLogin, startGoogleLogin, STEAM_LOGIN, steamLogin, writeFields } from "./idleon.js";
 import { pages } from "./pages.js";
+import { ago, longDate, markSeen, NEWS, shortDate, showNew, unseen } from "./news.js";
 import { names, readValue } from "./draft.js";
 import { codeMark, empty, h, icon, lineTarget, mark, number, opener, plural, read, rowTargets, sheet, valueRow, wordFor } from "./pieces.js";
 import {
@@ -284,12 +285,16 @@ function homeScreen() {
             {},
             h("h1", {}, save.names[0]),
             h("p", {}, plural(save.names.length, "character") + (Number.isFinite(gems) ? `, ${number(gems)} gems` : "")),
+            // After an update: its name, one tap from What's new, until What's new is opened (at most a week).
+            showNew() &&
+                h("button.news-line", { type: "button", onclick: () => go("news") }, h("b", {}, "New"), h("span.news-line__words", {}, NEWS[0].title), icon("arrow")),
         ),
         h("div.panel.index", {}, rail, list),
         h(
             "div.panel.rows",
             {},
             h("button.entry", { type: "button", onclick: () => go("backups") }, h("span.entry__name", {}, "Backups")),
+            h("button.entry", { type: "button", onclick: () => go("news") }, h("span.entry__name", {}, "What's new"), h("small", {}, shortDate(NEWS[0].date))),
         ),
         // Most phone players have a PC too (Lumi, 2026-12-18): one quiet line about the injector.
         h(
@@ -369,6 +374,68 @@ async function backupsScreen(isHere) {
         ),
         h("div.panel", {}, h(list.length ? "div.rows" : "div", {}, list.length ? list : empty(failed ? "This browser can't keep backups." : "None yet."))),
         h("div.panel", {}, h("div.rows", {}, importRow, file)),
+    );
+    setDock({ buttons: [button("Back", back, true)] });
+}
+
+/* ---------- What's new ---------- */
+/* A day's lines under their place, said once. `cap` shows that many lines (whole places), the rest wait under "N more". */
+function newsDay(day, cap = Infinity) {
+    const places = new Map();
+    for (const text of day.lines) {
+        const [place, ...said] = text.split(": ");
+        const words = said.join(": ");
+        places.set(place, [...(places.get(place) ?? []), words.charAt(0).toUpperCase() + words.slice(1)]);
+    }
+    const group = ([place, lines]) => h("div.news-place", {}, h("h3", {}, place), h("ul", {}, lines.map((line) => h("li", {}, line))));
+    let shown = 0;
+    const first = [];
+    const rest = [];
+    for (const entry of places) {
+        const fits = !rest.length && (shown === 0 || shown + entry[1].length <= cap);
+        (fits ? first : rest).push(entry);
+        if (fits) shown += entry[1].length;
+    }
+    if (!rest.length) return h("div.news-places", {}, first.map(group));
+    const more = h("div.news-rest", { hidden: true }, rest.map(group));
+    const count = rest.reduce((sum, [, lines]) => sum + lines.length, 0);
+    // One way: the rest opens where the button was, so nothing above it moves.
+    const open = h("button.news-more", { type: "button", onclick: () => ((more.hidden = false), open.remove()) }, icon("chevron"), `${count} more`);
+    return h("div.news-places", {}, first.map(group), more, open);
+}
+/* The newest day open, older ones folded by day. Days this phone hadn't seen say New; opening the screen sees them. */
+function newsScreen() {
+    const fresh = new Set(unseen().map((day) => day.date));
+    markSeen();
+    const fold = (day) => {
+        const inner = h("div.rows--in.news-in", { hidden: true }, newsDay(day));
+        const open = h(
+            "button.row__main",
+            {
+                type: "button",
+                "aria-expanded": "false",
+                onclick: () => {
+                    inner.hidden = !inner.hidden;
+                    open.setAttribute("aria-expanded", !inner.hidden);
+                },
+            },
+            icon("chevron"),
+            h("span.row__names", {}, h("span.row__title", {}, longDate(day.date)), h("span.row__sub", {}, day.title)),
+            h("span.row__value", {}, fresh.has(day.date) ? h("b.news-new", {}, "New") : h("span.span", {}, plural(day.lines.length, "change"))),
+        );
+        return h("div.bulk", {}, h("div.row.row--bulk.news-fold", {}, open), inner);
+    };
+    const [newest, ...older] = NEWS;
+    screen.append(
+        h("header.top.top--plain", {}, h("h1", {}, "What's new"), h("p", {}, "Updates to the editor, newest first.")),
+        h(
+            "section.panel.news-day",
+            {},
+            h("h2.band", {}, longDate(newest.date), fresh.has(newest.date) ? h("small.news-new", {}, "New") : h("small", {}, ago(newest.date))),
+            h("p.news-sum", {}, newest.title),
+            newsDay(newest, 6),
+        ),
+        older.length && h("section.panel", {}, h("h2.band", {}, "Earlier"), h("div.rows", {}, older.map(fold))),
     );
     setDock({ buttons: [button("Back", back, true)] });
 }
@@ -871,7 +938,18 @@ function loginScreen() {
                       ].map(([mark, name, press]) => h("button.btn.way", { type: "button", onclick: press }, icon(mark), h("span", {}, name))),
                   ),
                   words,
-                  h("div.login-foot", {}, h("p.small", {}, "Not made by or connected to the game's developer."), discord()),
+                  h(
+                      "div.login-foot",
+                      {},
+                      h(
+                          "div.login-foot__words",
+                          {},
+                          // Before logging in: when the site last changed, so a first visit sees it's looked after.
+                          h("p.small", {}, `Updated ${ago(NEWS[0].date).toLowerCase() || shortDate(NEWS[0].date)}. `, h("a.news-link", { href: "#/news" }, "What's new")),
+                          h("p.small", {}, "Not made by or connected to the game's developer."),
+                      ),
+                      discord(),
+                  ),
               ),
     );
     setDock({ none: true });
@@ -934,7 +1012,7 @@ let turn = 0;
 document.body.addEventListener("scroll", () => (lastY = document.body.scrollTop), { passive: true });
 async function render() {
     const next = decodeURIComponent(location.hash.slice(2));
-    if (!isLoggedIn() && next !== "login") return location.replace("#/login");
+    if (!isLoggedIn() && next !== "login" && next !== "news") return location.replace("#/login");
     if (isLoggedIn() && !save) return openAccount();
     if (isLoggedIn() && next === "login") return location.replace(hasChanges() ? "#/changes" : "#/");
     if (route !== undefined) spots[route] = lastY;
@@ -953,7 +1031,7 @@ async function render() {
     if (!page) await showPage();
     if (!isHere()) return;
     screen.replaceChildren();
-    const screens = { changes: changesScreen, save: saveScreen, login: loginScreen, backups: backupsScreen };
+    const screens = { changes: changesScreen, save: saveScreen, login: loginScreen, backups: backupsScreen, news: newsScreen };
     const after = await (page ? pageScreen(page, isHere) : (screens[route] ?? homeScreen)(isHere));
     if (!isHere()) return;
     document.title = page ? `${nameOf(page)} - Idleon Editor` : "Idleon Editor";

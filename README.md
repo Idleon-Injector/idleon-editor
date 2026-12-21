@@ -22,4 +22,8 @@ The pages are the Idleon Injector's own, so a page is built and fixed once. `pub
 - `public/idleon.js`: login, reading and saving.
 - `public/app.js`, `dock.js`, `pieces.js`: the screens, the bar under the thumb, and what they are made of.
 
+- `public/news.js`: What's new.
+
+Add a What's new day: put it at the top of `NEWS` in `public/news.js`, as `{ date: "2026-12-21", title: "Short summary", lines: ["Place: what changed.", ...] }`. Each line starts with its place and `: `; the page names each place once with its lines under it. A newer date shows the New line on home again for a week.
+
 Add a page: put it in `pages.js`, then `node tools/copy-pages.mjs <injector folder>`. What it reads has to be known in `draft.js` (the save) and `ui/services/api.js` (the game's own lists, from `tools/game-names.mjs`).
