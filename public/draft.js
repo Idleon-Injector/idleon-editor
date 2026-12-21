@@ -315,6 +315,49 @@ export const banNote = (path, value) => LIMITS.find(([place, over]) => place.tes
 /** Whether the game's server marked a pack (bun_a) as really bought: a key of its own beside the save's. */
 export const boughtPack = (code) => /^b[aiou]n_\w$/.test(code) && Number(plain(save?.fields[code])) === 1;
 
+/* ---------- Broken values ---------- */
+// The injector's save check (saveCopy.js checkSave), on the keys about to be written. Item amounts are whole numbers.
+const AMOUNTS = /^(ItemQTY_\d+|ChestQuantity|EquipQTY_\d+)$/;
+// Lists the game keeps gaps in: Holes[9] holds its later slots empty until their features open.
+const GAPS = new Set(["Holes"]);
+const valueIn = (raw) => (isJson(raw) ? JSON.parse(raw.stringValue) : plain(raw));
+/** Each broken place in one key's value, with what a player is told about it. */
+function problemsIn(key, value) {
+    const found = new Map();
+    const add = (path, words) => found.has(path) || found.set(path, words);
+    const walk = (node, path) => {
+        if (typeof node === "number") {
+            if (!Number.isFinite(node)) add(path, "A value isn't a number.");
+            else if (AMOUNTS.test(key) && !Number.isInteger(node)) add(path, "An item amount has a fraction.");
+            return;
+        }
+        if (!node || typeof node !== "object") return;
+        if (Array.isArray(node)) {
+            // An empty place in a list of numbers, or an empty row in a list of rows.
+            const filled = node.filter((entry) => entry !== null && entry !== undefined);
+            const numbers = filled.every((entry) => typeof entry === "number");
+            if (filled.length < node.length && filled.length && (Array.isArray(filled[0]) || !GAPS.has(key)) && (numbers || filled.every(Array.isArray)))
+                node.forEach((entry, i) => entry ?? add(`${path}[${i}]`, "A list has an empty place."));
+        }
+        for (const [step, entry] of Object.entries(node)) walk(entry, `${path}[${step}]`);
+    };
+    walk(value, key);
+    // Shapes that broke saves before.
+    if (key === "FarmPlot" && Array.isArray(value) && value.length > 36) add(key, "Farming has more than 36 plots.");
+    if (key === "FarmCrop" && Array.isArray(value)) add(key, "Farming's crops are in the wrong form.");
+    if (key === "CauldronInfo" && Array.isArray(value?.[4]))
+        value[4].forEach((level, i) => level > 13 && add(`${key}[4][${i}]`, "A vial is above level 13."));
+    return found;
+}
+/** What is broken in `changed` ({ key: raw value }) that wasn't in the save's own `fields` already, or undefined. */
+export function brokenIn(fields, changed) {
+    for (const [key, raw] of Object.entries(changed)) {
+        const before = fields[key] ? problemsIn(key, valueIn(fields[key])) : new Map();
+        for (const [path, words] of problemsIn(key, valueIn(raw))) if (!before.has(path)) return words;
+    }
+    return undefined;
+}
+
 /** The save's keys that change, each whole and in the format the game wrote it. */
 export function fieldsToWrite() {
     const fields = {};
