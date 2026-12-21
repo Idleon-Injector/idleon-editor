@@ -1454,6 +1454,20 @@ input::placeholder {
     margin-top: 20px;
     font-size: 0.8125rem;
 }
+/* A phone's first save: a copy to keep, the line and its button side by side. */
+.quiet .first-copy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: none;
+    margin-top: 12px;
+}
+.first-copy .plain {
+    padding: 0 6px;
+    font-size: inherit;
+    font-weight: 600;
+    color: var(--c-accent);
+}
 
 /* ---------- A mouse ---------- */
 @media (hover: hover) {
