@@ -59,6 +59,9 @@ const quiet = (art, ...said) =>
     h("div.quiet", {}, h("div.quiet__art", {}, art), h("div.quiet__in", { role: "status" }, said));
 const brand = () =>
     h("div.brand", {}, icon("mark"), h("span.brand__words", {}, h("b", {}, "IDLEON"), h("span", {}, "EDITOR")));
+/* The injector's Discord, its mark alone, as on the injector's footer. */
+const discord = () =>
+    h("a.discord", { href: "https://discord.gg/ySH2Rfk7SN", target: "_blank", rel: "noopener", "aria-label": "Discord", title: "Discord" }, icon("discord"));
 
 /* A page's top: its way back wears its world's code, as the injector's sidebar does. */
 function pageTop(page) {
@@ -77,6 +80,7 @@ function pageTop(page) {
             codeMark(page.where),
         ),
         h("h1", {}, page.name),
+        discord(),
     );
 }
 
@@ -274,7 +278,7 @@ function homeScreen() {
     };
     const gems = numberIn(save, "GemsOwned");
     screen.append(
-        h("header.bar", {}, brand(), h("button.plain", { type: "button", onclick: leave }, "Log out")),
+        h("header.bar", {}, brand(), h("div.bar__end", {}, discord(), h("button.plain", { type: "button", onclick: leave }, "Log out"))),
         h(
             "div.account",
             {},
@@ -846,7 +850,7 @@ function loginScreen() {
                       ].map(([mark, name, press]) => h("button.btn.way", { type: "button", onclick: press }, icon(mark), h("span", {}, name))),
                   ),
                   words,
-                  h("p.small", {}, "Not made by or connected to the game's developer."),
+                  h("div.login-foot", {}, h("p.small", {}, "Not made by or connected to the game's developer."), discord()),
               ),
     );
     setDock({ none: true });
