@@ -7,7 +7,8 @@ const B = (process.env.SAVES ?? fileURLToPath(new URL("../../../.scratch/save-ed
 const csp = fs.readFileSync(PUB + "/_headers", "utf8").match(/Content-Security-Policy: (.*)/)[1];
 const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 // `realLogin`: a refresh token; the editor then talks to the game's real servers with it (roundtrip.mjs), nothing fake.
-export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"], realLogin } = {}) {
+// `device`: other browser settings than the phone's (a desktop screenshot).
+export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"], realLogin, device } = {}) {
     const server = http.createServer((q, r) => {
         const f = path.join(PUB, q.url.split("?")[0] === "/" ? "index.html" : decodeURIComponent(q.url.split("?")[0]));
         if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
@@ -18,7 +19,7 @@ export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"
     const g = { fields: realLogin ? {} : JSON.parse(fs.readFileSync(B + fs.readdirSync(B).pop(), "utf8")), updateTime: "2026-12-17T18:00:00.000001Z", n: 1, patches: [], mode: "ok", names, login: "ok", steamUsed: 0 };
     g.bump = () => (g.updateTime = `2026-12-17T18:00:00.0001${String(++g.n).padStart(2, "0")}Z`);
     const browser = await chromium.launch({ executablePath: process.env.BROWSER, headless: true });
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true });
+    const ctx = await browser.newContext(device ?? { viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true });
     const json = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
     // The site's own Apple relay (worker.js): "done" once the player has logged in on Apple's page.
     await ctx.route(/\/apple\/(code|status)$/, (route) => {

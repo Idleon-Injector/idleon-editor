@@ -2488,3 +2488,121 @@ a.btn {
     color: var(--c-accent);
     font-weight: 600;
 }
+
+/* ---------- What's new ---------- */
+/* Under the account until this phone opens What's new: the update's name, with New in the accent. */
+.news-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: calc(100% + 12px);
+    min-height: 48px;
+    margin: 14px -6px 0;
+    padding: 0 12px 0 14px;
+    border: 1px solid var(--c-border);
+    border-radius: 12px;
+    background: var(--c-bar);
+    font-size: 0.9375rem;
+    color: var(--c-text-body);
+    transition: background-color 180ms var(--ease);
+}
+.news-line b,
+.news-new {
+    font-weight: 600;
+    color: var(--c-accent);
+}
+.news-line__words {
+    flex: 1;
+    min-width: 0;
+}
+.news-line .icon {
+    width: 18px;
+    height: 18px;
+    color: var(--c-text-muted);
+}
+.news-line:active {
+    background: var(--c-panel-hover);
+}
+.login-foot__words {
+    display: grid;
+    gap: 6px;
+}
+.news-link {
+    font-weight: 600;
+    color: var(--c-accent);
+    text-decoration: none;
+}
+@media (hover: hover) {
+    .news-line:hover {
+        background: var(--c-panel-hover);
+    }
+    .news-link:hover {
+        color: var(--c-accent-hover);
+    }
+}
+/* A day: its short title, then each place once, small and dim, with its lines under it. */
+.news-sum {
+    padding: 16px 18px 4px;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--c-text-main);
+    text-wrap: balance;
+}
+.news-places {
+    padding: 4px 0 8px;
+}
+.news-place {
+    margin: 0 18px;
+    padding: 14px 0;
+}
+.news-place + .news-place,
+.news-rest > .news-place:first-child,
+.news-more {
+    border-top: 1px solid rgba(54, 50, 90, 0.45);
+}
+.news-place h3 {
+    margin: 0 0 6px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--c-text-faint);
+}
+.news-place li {
+    line-height: 1.45;
+    color: var(--c-text-body);
+    text-wrap: pretty;
+}
+.news-place li + li {
+    margin-top: 10px;
+}
+.news-more {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: calc(100% - 36px);
+    min-height: 48px;
+    margin: 0 18px;
+    font-weight: 500;
+    color: var(--c-text-muted);
+}
+.news-more .icon {
+    width: 20px;
+    height: 20px;
+    margin-left: -3px;
+}
+.news-in {
+    margin: 2px 4px 6px;
+}
+.news-in .news-place {
+    margin-inline: 14px;
+}
+@media (hover: hover) {
+    .news-more:hover {
+        color: var(--c-text-body);
+    }
+}
+/* A folded day has no button at its end: its count keeps off the panel's edge. */
+.news-fold .row__main {
+    padding-right: 16px;
+}
