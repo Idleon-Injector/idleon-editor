@@ -771,6 +771,37 @@ h1 {
     justify-content: space-between;
     padding: 10px 0 0 4px;
 }
+.bar__end {
+    display: flex;
+    align-items: center;
+}
+/* The Discord link: the mark alone, quiet until touched, as on the injector's footer. */
+.discord {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    color: var(--c-text-muted);
+}
+.discord .icon {
+    width: 20px;
+    height: 20px;
+}
+.top .discord {
+    margin-left: auto;
+}
+.login-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 20px -10px 0 0;
+}
+.quiet .login-foot .small {
+    margin-top: 0;
+}
 .plain {
     height: 44px;
     padding: 0 8px;
@@ -1019,6 +1050,7 @@ h1 {
 .dock__go:active,
 .round:active,
 .plain:active,
+.discord:active,
 .back:active,
 .tray__undo:active,
 .editor__undo:active {
@@ -1462,6 +1494,7 @@ input::placeholder {
     .tab:hover,
     .dock__go:hover,
     .plain:hover,
+    .discord:hover,
     .round:hover {
         color: var(--c-text-main);
     }
