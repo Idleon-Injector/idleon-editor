@@ -6,7 +6,8 @@ const PUB = fileURLToPath(new URL("../../public", import.meta.url));
 const B = (process.env.SAVES ?? fileURLToPath(new URL("../../../.scratch/save-editor/data/backups/", import.meta.url))).replace(/[\\/]?$/, "/");
 const csp = fs.readFileSync(PUB + "/_headers", "utf8").match(/Content-Security-Policy: (.*)/)[1];
 const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
-export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"] } = {}) {
+// `realLogin`: a refresh token; the editor then talks to the game's real servers with it (roundtrip.mjs), nothing fake.
+export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"], realLogin } = {}) {
     const server = http.createServer((q, r) => {
         const f = path.join(PUB, q.url.split("?")[0] === "/" ? "index.html" : decodeURIComponent(q.url.split("?")[0]));
         if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
@@ -14,7 +15,7 @@ export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"
     }).listen(0);
     await new Promise((d) => server.on("listening", d));
     const url = `http://localhost:${server.address().port}/`;
-    const g = { fields: JSON.parse(fs.readFileSync(B + fs.readdirSync(B).pop(), "utf8")), updateTime: "2026-12-17T18:00:00.000001Z", n: 1, patches: [], mode: "ok", names, login: "ok", steamUsed: 0 };
+    const g = { fields: realLogin ? {} : JSON.parse(fs.readFileSync(B + fs.readdirSync(B).pop(), "utf8")), updateTime: "2026-12-17T18:00:00.000001Z", n: 1, patches: [], mode: "ok", names, login: "ok", steamUsed: 0 };
     g.bump = () => (g.updateTime = `2026-12-17T18:00:00.0001${String(++g.n).padStart(2, "0")}Z`);
     const browser = await chromium.launch({ executablePath: process.env.BROWSER, headless: true });
     const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true });
@@ -27,6 +28,7 @@ export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"
         return json(route, g.apple === "done" ? { id_token: "ai", nonce: "rn" } : { nonce: "rn" });
     });
     await ctx.route(/googleapis\.com|firebaseio\.com|cloudfunctions\.net/, async (route) => {
+        if (realLogin) return route.continue();
         const q = route.request(), u = q.url();
         if (q.method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
         if (g.mode === "offline") return route.abort();
@@ -58,7 +60,7 @@ export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"
     page.on("console", (m) => m.type() === "error" && errors.push(m.text())); page.on("pageerror", (e) => errors.push("PAGE " + e.message));
     await new Promise((d) => setTimeout(d, 4000)); // Helium reloads its first page
     await page.goto(url);
-    if (loggedIn) { await page.evaluate(() => localStorage.setItem("login", "r")); await page.reload(); }
+    if (loggedIn) { await page.evaluate((token) => localStorage.setItem("login", token), realLogin ?? "r"); await page.reload(); }
     const shot = (name) => page.screenshot({ path: `e-${name}.png` });
     const wait = (ms) => page.waitForTimeout(ms);
     const row = (title) => page.locator("#pages .row:visible", { hasText: title }).first();
