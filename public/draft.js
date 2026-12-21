@@ -59,16 +59,16 @@ function put(data, way, value) {
 /* ---------- Same or not ---------- */
 /* A list of names (which stamps are exalted) is a set to the game, and so is a text of letters: order says nothing. */
 const isNames = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
-const sorted = (value) => {
-    if (isNames(value)) return [...value].sort();
-    if (Array.isArray(value)) return value.map(sorted);
+const sorted = (value, sets) => {
+    if (sets && isNames(value)) return [...value].sort();
+    if (Array.isArray(value)) return value.map((entry) => sorted(entry, sets));
     if (value && typeof value === "object")
-        return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]));
+        return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key], sets)]));
     return value;
 };
 /** The game reads "3" and 3 as one number, so the two are the same value. */
-export const same = (a, b) =>
-    a !== null && typeof a === "object" ? JSON.stringify(sorted(a)) === JSON.stringify(sorted(b)) : String(a) === String(b);
+export const same = (a, b, sets = true) =>
+    a !== null && typeof a === "object" ? JSON.stringify(sorted(a, sets)) === JSON.stringify(sorted(b, sets)) : String(a) === String(b);
 const sameAt = (path, a, b) => (LETTERS.has(path) ? same([...String(a)], [...String(b)]) : same(a, b));
 
 /* ---------- The draft ---------- */
@@ -145,8 +145,9 @@ export function openDraft(read, kept = {}) {
             );
         let next = to;
         if (LETTERS.has(path)) next = merge([...String(from)], [...String(to)], [...String(now)]).join("");
-        else if (isNames(now) && isNames(from) && isNames(to)) next = merge(from, to, now);
-        if (!sameAt(path, now, next)) changes[path] = { from: now, to: next, ...(raw && { raw }) };
+        // A restored key (it has its raw value) goes back whole, in its order.
+        else if (!raw && isNames(now) && isNames(from) && isNames(to)) next = merge(from, to, now);
+        if (!(raw ? same(now, next, false) : sameAt(path, now, next))) changes[path] = { from: now, to: next, ...(raw && { raw }) };
     }
 }
 export const draftChanges = () => changes;
@@ -279,7 +280,8 @@ export function restore(fields, never) {
         let to = json ? JSON.parse(raw.stringValue) : plain(raw);
         for (const path of Object.keys(changes)) if (steps(path)[0] === key) delete changes[path];
         delete current[key];
-        if (same(to, original(key))) continue;
+        // By place, also a list of names: the chest's names go back with its amounts, slot by slot.
+        if (same(to, original(key), false)) continue;
         changes[key] = { from: original(key), to, ...(raw && !json && { raw }) };
         keys.push(key);
     }
