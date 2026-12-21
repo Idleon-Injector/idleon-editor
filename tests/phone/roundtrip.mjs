@@ -26,7 +26,14 @@ const PLAY = [1310, 565];
 const MIX = { "w1.stamps": 3, "w2.bubbles": 2, "account.cards": 2, "w2.postoffice": 2, "w4.cooking.meals": 2, "w1.statues": 2, "account.storage": 2, "w5.gaming": 1 };
 const GAME_SAVE_MINUTES = 15;
 
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+// Ctrl+C stops the run at its next wait, so the clean-up at the end still runs (rig.lock, the config, the game).
+// A second Ctrl+C stops at once.
+let stop;
+const stopped = new Promise((_, no) => (stop = no));
+stopped.catch(() => {});
+process.once("SIGINT", () => (log("Ctrl+C: stopping and cleaning up, Ctrl+C again stops at once"), stop(new Error("stopped with Ctrl+C"))));
+const wait = (ms) => Promise.race([pause(ms), stopped]);
 const log = (...words) => console.log(new Date().toISOString().slice(11, 19), ...words);
 const report = { steps: [], problems: [] };
 const problem = (text) => (report.problems.push(text), log("PROBLEM", text));
@@ -122,7 +129,9 @@ const at = (fields, path) => {
     const [key, ...way] = path.split(/[.[\]]+/).filter(Boolean);
     return way.reduce((value, step) => value?.[step], fields[key] && decode(fields[key]));
 };
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b) || String(a) === String(b);
+// A number the save keeps as text is the same number; a record or list is only the same record.
+const plain = (v) => v !== undefined && typeof v !== "object";
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b) || (plain(a) && plain(b) && String(a) === String(b));
 // The server gives a map's fields back in its own order.
 const inOrder = (value) =>
     JSON.stringify(value, (key, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
@@ -136,13 +145,13 @@ const rig = RIGS[id];
 const configFile = rig.dir + "/config.custom.js";
 // The rig's own config waits here while the run changes it; a run stopped half way leaves it for the next to put back.
 const kept = rig.dir + "/config.custom.roundtrip-kept.js";
-if (fs.existsSync(kept)) fs.renameSync(kept, configFile);
-const config = fs.readFileSync(configFile, "utf8");
-fs.writeFileSync(kept, config);
 let injector;
 let game;
 let s;
 try {
+    if (fs.existsSync(kept)) fs.renameSync(kept, configFile);
+    const config = fs.readFileSync(configFile, "utf8");
+    fs.writeFileSync(kept, config);
     log("rig", id, "claimed");
     const login = await loginOf(rig.profile);
     log("account ok:", login.names.length, "characters");
@@ -251,14 +260,16 @@ try {
 } catch (error) {
     problem("stopped: " + error.message);
 } finally {
-    if (game) await (await game.newBrowserCDPSession()).send("Browser.close").catch(() => {});
+    // Each step may fail after a Ctrl+C (it reaches the browsers too); the lock and the config are put back regardless.
+    if (game) await game.newBrowserCDPSession().then((cdp) => cdp.send("Browser.close")).catch(() => {});
     if (injector) {
+        injector.stdin.on("error", () => {});
         injector.stdin.end();
-        await wait(3000);
+        await pause(3000);
         injector.kill();
     }
-    if (s) await s.end();
-    fs.renameSync(kept, configFile);
+    if (s) await s.end().catch(() => {});
+    if (fs.existsSync(kept)) fs.renameSync(kept, configFile);
     fs.rmSync(rig.dir + "/rig.lock", { force: true });
     fs.writeFileSync(`roundtrip-${id}.json`, JSON.stringify(report, null, 1));
     log(report.problems.length ? `${report.problems.length} problems` : "round trip ok");

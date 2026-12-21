@@ -109,6 +109,19 @@ test("Use all: every bag on every character, every chest, the chest's list grown
     assert.ok(status.chests.items.every((row) => row.used));
 });
 
+test("Use all never lowers the chest's item data length, and works on a save without one", async () => {
+    const longer = save();
+    longer.fields.CMmLENGTH = { integerValue: "999" };
+    openDraft(longer);
+    await executeCheatAction("chests all");
+    assert.equal(fieldsToWrite().CMmLENGTH, undefined);
+    const none = save();
+    delete none.fields.CMmLENGTH;
+    openDraft(none);
+    await executeCheatAction("chests all");
+    assert.equal(fieldsToWrite().CMmLENGTH, undefined);
+});
+
 test("a chest off moves what was in its slots", async () => {
     openDraft(save());
     // 57 slots full; InvStorage1 off leaves 54 and nowhere to put 3 things.
