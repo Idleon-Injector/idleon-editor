@@ -529,6 +529,15 @@ h1 {
 .row__sub:empty {
     display: none;
 }
+/* A value the game punishes: one short amber line while it's over the game's limit. */
+.row__warn {
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    color: var(--c-warning);
+}
+.row__warn:empty {
+    display: none;
+}
 /* The number: what you came to change. Its cap is a limit, so it stays small and quiet. */
 .row__value {
     display: flex;
@@ -1476,6 +1485,20 @@ input::placeholder {
 .quiet .small {
     margin-top: 20px;
     font-size: 0.8125rem;
+}
+/* A phone's first save: a copy to keep, the line and its button side by side. */
+.quiet .first-copy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: none;
+    margin-top: 12px;
+}
+.first-copy .plain {
+    padding: 0 6px;
+    font-size: inherit;
+    font-weight: 600;
+    color: var(--c-accent);
 }
 
 /* ---------- A mouse ---------- */

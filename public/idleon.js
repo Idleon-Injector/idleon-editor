@@ -1,5 +1,7 @@
 // Login and save access for the player's own Idleon account. Everything runs in the browser: the only servers it talks
 // to are Google's login, Steam's, and the game's own Firebase project. Errors carry a message written for the player.
+import { brokenIn, plain } from "./draft.js";
+import GAME_VERSION from "./game/version.js";
 
 // The game's public web settings and the Google login its desktop version uses; both ship inside the game.
 const API_KEY = "AIzaSyAU62kOE6xhSrFqoXQPv6_WHxYilmoUxDk";
@@ -278,6 +280,11 @@ export const writeFields = async (save, changed) => {
         if (NEVER.test(key) || key === "CloudsaveTimer" || !(key in save.fields))
             throw fail(`The editor never changes ${key}. Nothing was saved.`, "refused");
     }
+    // A save from a newer game than the lists the editor was made from (tools/game-lists.mjs) may hold what it can't know.
+    if (Number(plain(save.fields.OptLacc)?.[241]) > GAME_VERSION)
+        throw fail("Idleon updated. The editor needs an update first. Nothing was saved.", "refused");
+    const broken = brokenIn(save.fields, changed);
+    if (broken) throw fail(`${broken} Nothing was saved.`, "refused");
     const timer = Math.round(numberIn(save, "CloudsaveTimer")) + TIMER_RAISE;
     if (!Number.isSafeInteger(timer)) throw fail("This save has no save number. Nothing was saved.", "refused");
     const fields = {

@@ -98,3 +98,26 @@ test("adds a pack to the ones received and takes one away", async () => {
     await writeFields(save, { BundlesReceived: { stringValue: '{"bun_a":0,"bon_y":1,"bun_b":1}' } });
     assert.equal(server.patches.length, 1);
 });
+
+test("refuses a save from a newer game than the editor knows", async () => {
+    reset();
+    const { default: version } = await import("./public/game/version.js");
+    server.fields.OptLacc = { arrayValue: { values: Array.from({ length: 242 }, (_, i) => ({ integerValue: String(i === 241 ? version + 1 : 0) })) } };
+    await assert.rejects(writeFields(await readSave(), { MoneyBANK: { doubleValue: 12 } }), {
+        code: "refused",
+        message: "Idleon updated. The editor needs an update first. Nothing was saved.",
+    });
+    server.fields.OptLacc.arrayValue.values[241] = { integerValue: String(version) };
+    await writeFields(await readSave(), { MoneyBANK: { doubleValue: 12 } });
+    assert.equal(server.patches.length, 1);
+});
+
+test("refuses a broken value, and says what it is", async () => {
+    reset();
+    server.fields.ChestQuantity = { arrayValue: { values: [{ integerValue: "3" }] } };
+    await assert.rejects(writeFields(await readSave(), { ChestQuantity: { arrayValue: { values: [{ doubleValue: 3.5 }] } } }), {
+        code: "refused",
+        message: "An item amount has a fraction. Nothing was saved.",
+    });
+    assert.equal(server.patches.length, 0);
+});

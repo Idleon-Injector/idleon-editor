@@ -321,13 +321,22 @@ async function backupsScreen(isHere) {
     let failed = false;
     try {
         const backups = await readBackups(save.uid);
-        list = backups.map((backup) => {
+        list = backups.map((backup, i) => {
             const word = (text, press) => h("button.row__act.row__act--max.row__act--word", { type: "button", onclick: press }, h("span", {}, text));
             const restore = word("Restore", () => putIn(backup, `Backup from ${when(backup.at)}`, restore));
             return h(
                 "div.row",
                 {},
-                h("div.row__main", {}, h("span.row__names", {}, h("span.row__title", {}, when(backup.at)))),
+                h(
+                    "div.row__main",
+                    {},
+                    h(
+                        "span.row__names",
+                        {},
+                        h("span.row__title", {}, when(backup.at)),
+                        i === backups.length - 1 && h("span.row__sub", {}, "The first one stays"),
+                    ),
+                ),
                 word("Download", () => download(backup)),
                 restore,
             );
@@ -356,7 +365,7 @@ async function backupsScreen(isHere) {
             "header.top.top--plain",
             {},
             h("h1", {}, "Backups"),
-            h("p", {}, "Your save as it was before each change. The last five stay on this phone."),
+            h("p", {}, "Your save as it was before each change. The first and the last five stay on this phone."),
         ),
         h("div.panel", {}, h(list.length ? "div.rows" : "div", {}, list.length ? list : empty(failed ? "This browser can't keep backups." : "None yet."))),
         h("div.panel", {}, h("div.rows", {}, importRow, file)),
@@ -687,6 +696,18 @@ function saveScreen() {
     );
     setDock({ buttons: look.buttons });
     if (step === "run") look.buttons[0].disabled = true;
+    // A phone's first save: a copy to keep, one press, as a browser may clear the backups it keeps (Safari after a week).
+    if (step === "close")
+        readBackups(save.uid).then((kept) => {
+            if (kept.length || step !== "close" || !list.isConnected) return;
+            const offer = h(
+                "p.small.first-copy",
+                {},
+                "First save on this phone. ",
+                h("button.plain", { type: "button", onclick: () => (download({ at: Date.now(), save }), offer.replaceChildren("Copy downloaded.")) }, "Download a copy first"),
+            );
+            list.after(offer);
+        }, () => {});
     document.body.scrollTo(0, 0);
 }
 

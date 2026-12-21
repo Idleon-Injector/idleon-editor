@@ -1,4 +1,4 @@
-// The last few saves as they were before the editor changed them, kept on this phone.
+// The saves as they were before the editor changed them, kept on this phone: the first one, and the last few.
 const KEPT = 5;
 
 const open = () =>
@@ -26,11 +26,17 @@ const of = (uid) => IDBKeyRange.bound([uid, 0], [uid, Infinity]);
 /** The account's backups, newest first: { uid, at, save }. */
 export const readBackups = async (uid) => (await within("readonly", (store) => store.getAll(of(uid)))).reverse();
 
-/** Keeps a save once, however often saving is tried, and lets go of the oldest ones past the last five. */
+/**
+ * Keeps a save once, however often saving is tried, and lets go of the oldest ones past the last five. The first one
+ * stays: the save as it was before the editor ever changed it here.
+ */
 export const keepBackup = async (save) => {
     if ((await readBackups(save.uid))[0]?.save.savedAt === save.savedAt) return;
+    // Asks the browser not to clear this site's storage when it runs low or after a week away (Safari). Not waited for:
+    // a browser that asks the player first (Firefox) must not hold up the save.
+    navigator.storage?.persist?.().catch(() => {});
     await within("readwrite", (store) => store.add({ uid: save.uid, at: Date.now(), save }));
-    const old = (await readBackups(save.uid)).slice(KEPT);
+    const old = (await readBackups(save.uid)).slice(KEPT, -1);
     if (old.length) await within("readwrite", (store) => old.map(({ uid, at }) => store.delete([uid, at]))[0]);
 };
 

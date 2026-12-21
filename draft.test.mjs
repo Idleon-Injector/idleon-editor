@@ -1,7 +1,7 @@
 // node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asCharacter, draftChanges, fieldsToWrite, openDraft, putBackPaths, readValue, restore, writeValue } from "./public/draft.js";
+import { asCharacter, banNote, boughtPack, brokenIn, draftChanges, fieldsToWrite, openDraft, putBackPaths, readValue, restore, writeValue } from "./public/draft.js";
 import { gga, ggaMany } from "./public/ui/services/api.js";
 
 const int = (value) => ({ integerValue: String(value) });
@@ -158,4 +158,42 @@ test("puts a backup back as it was, but not the game's own marks, packs included
     assert.equal(fieldsToWrite().OptLacc.arrayValue.values[4].integerValue, "9");
     putBackPaths(keys);
     assert.deepEqual(Object.keys(draftChanges()).filter((path) => !path.startsWith("OptLacc[")), []);
+});
+
+test("says where the game shadowbans, and only there", () => {
+    const said = (path, value) => Boolean(banNote(path, value));
+    assert.equal(banNote("Lv0_3[0]", 3000), "Over 2,999 the game shadowbans the account.");
+    assert.equal(said("Lv0_3[0]", 2999), false);
+    assert.equal(said("Lv0_3[1]", 9000), false, "a skill level isn't the main level");
+    assert.equal(said("GemsOwned", 1000001), true);
+    assert.equal(said("GemsOwned", 1000000), false);
+    assert.equal(said("PVStatList_0[3]", 1e9 + 1), true);
+    assert.equal(said("PVStatList_0[4]", 1e12), false, "only STR, AGI, WIS and LUK");
+    assert.equal(said("EquipOrder_2[0][11]", "EquipmentCape1"), true);
+    assert.equal(said("EquipOrder_2[0][11]", "EquipmentCape2"), false);
+    assert.equal(said("EquipOrder_2[1][0]", "TestObj5"), false, "tools aren't worn");
+});
+
+test("knows the packs the game's server marked as bought", () => {
+    const read = save();
+    Object.assign(read.fields, { bun_i: int(1), bun_c: int(0) });
+    openDraft(read);
+    assert.deepEqual(["bun_i", "bun_c", "bun_z", "Copper", undefined].map(boughtPack), [true, false, false, false, false]);
+});
+
+test("finds a broken value about to be written, but not one the save had already", () => {
+    const fields = {
+        ItemQTY_0: { arrayValue: { values: [int(1), int(2)] } },
+        CauldronInfo: { arrayValue: { values: [row(1), row(2), row(3), row(4), row(13, 20)] } },
+        Holes: { stringValue: "[[1],[2,null]]" },
+        Lv0_0: { arrayValue: { values: [int(5), { nullValue: null }, int(7)] } },
+    };
+    assert.equal(brokenIn(fields, { ItemQTY_0: { arrayValue: { values: [int(1), { doubleValue: 2.5 }] } } }), "An item amount has a fraction.");
+    assert.equal(brokenIn(fields, { ItemQTY_0: { arrayValue: { values: [int(1), { doubleValue: NaN }] } } }), "A value isn't a number.");
+    assert.equal(brokenIn(fields, { Holes: { stringValue: "[[1],[2,null],null]" } }), "A list has an empty place.");
+    assert.equal(brokenIn(fields, { Holes: { stringValue: "[[1],[2,null,null]]" } }), undefined, "Holes keeps gaps");
+    assert.equal(brokenIn(fields, { Lv0_0: { arrayValue: { values: [int(6), { nullValue: null }, int(7)] } } }), undefined, "the save had that gap");
+    assert.equal(brokenIn(fields, { CauldronInfo: { arrayValue: { values: [row(1), row(2), row(3), row(4), row(14, 20)] } } }), "A vial is above level 13.");
+    assert.equal(brokenIn(fields, { FarmPlot: { arrayValue: { values: Array(37).fill(row(0)) } } }), "Farming has more than 36 plots.");
+    assert.equal(brokenIn(fields, { MoneyBANK: { doubleValue: 2.5 } }), undefined, "only item amounts are whole");
 });

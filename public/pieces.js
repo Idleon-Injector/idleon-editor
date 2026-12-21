@@ -1,5 +1,5 @@
 // The pieces every page is made of: the row, the tools, the tabs, the switch. The bar under the thumb is in dock.js.
-import { base, copyChanges, everyoneOf, isChanged, lineOf, now, putBack, set, takeBack, whenChanged, capture } from "./store.js";
+import { banNoteOf, base, copyChanges, everyoneOf, isChanged, lineOf, now, putBack, set, takeBack, whenChanged, capture } from "./store.js";
 import { formatNumber } from "./ui/utils/numberFormat.js";
 
 export function h(tag, props, ...children) {
@@ -177,10 +177,11 @@ export function valueRow(target, { edit, list = false } = {}) {
     const value = h("span.row__value");
     const title = h("span.row__title");
     const note = h("span.row__sub");
+    const warn = h("span.row__warn");
     const main = h(
         target.kind === "switch" ? "div.row__main" : "button.row__main",
         { type: "button" },
-        h("span.row__names", {}, title, note),
+        h("span.row__names", {}, title, note, warn),
         value,
     );
     const slot = h("button.row__act", { type: "button" });
@@ -207,6 +208,7 @@ export function valueRow(target, { edit, list = false } = {}) {
                 .filter((line) => now(line) || isChanged(line))
                 .map((line) => h(isChanged(line) ? "b.row__state.is-changed" : "b.row__state", {}, line.words[now(line) ? 0 : 1])),
         );
+        warn.textContent = target.keys.map(banNoteOf).find(Boolean) ?? "";
         // A page may learn a line's max after its row is drawn: the row then makes room for Max at its end.
         row.classList.toggle("row--plain", !target.cap && !list);
         row.classList.toggle("is-changed", isOther);
@@ -214,7 +216,7 @@ export function valueRow(target, { edit, list = false } = {}) {
         if (target.kind !== "switch")
             main.setAttribute(
                 "aria-label",
-                `${title.textContent}, ${[...note.childNodes].map((node) => node.textContent).join(", ")}, ${look.now}${target.cap ? ` of ${target.cap}` : ""}${look.changed ? `, was ${look.was}` : ""}`,
+                `${title.textContent}, ${[...note.childNodes, warn].map((node) => node.textContent).filter(Boolean).join(", ")}, ${look.now}${target.cap ? ` of ${target.cap}` : ""}${look.changed ? `, was ${look.was}` : ""}`,
             );
         const act = list
             ? look.changed
