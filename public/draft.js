@@ -312,6 +312,9 @@ const LIMITS = [
 /** The game's shadowban line for `value` at a place in the save ("Lv0_0[0]"), or undefined. */
 export const banNote = (path, value) => LIMITS.find(([place, over]) => place.test(path) && over(value))?.[2];
 
+/** Whether the game's server marked a pack (bun_a) as really bought: a key of its own beside the save's. */
+export const boughtPack = (code) => /^b[aiou]n_\w$/.test(code) && Number(plain(save?.fields[code])) === 1;
+
 /** The save's keys that change, each whole and in the format the game wrote it. */
 export function fieldsToWrite() {
     const fields = {};

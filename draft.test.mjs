@@ -1,7 +1,7 @@
 // node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asCharacter, banNote, draftChanges, fieldsToWrite, openDraft, putBackPaths, readValue, restore, writeValue } from "./public/draft.js";
+import { asCharacter, banNote, boughtPack, draftChanges, fieldsToWrite, openDraft, putBackPaths, readValue, restore, writeValue } from "./public/draft.js";
 import { gga, ggaMany } from "./public/ui/services/api.js";
 
 const int = (value) => ({ integerValue: String(value) });
@@ -172,4 +172,11 @@ test("says where the game shadowbans, and only there", () => {
     assert.equal(said("EquipOrder_2[0][11]", "EquipmentCape1"), true);
     assert.equal(said("EquipOrder_2[0][11]", "EquipmentCape2"), false);
     assert.equal(said("EquipOrder_2[1][0]", "TestObj5"), false, "tools aren't worn");
+});
+
+test("knows the packs the game's server marked as bought", () => {
+    const read = save();
+    Object.assign(read.fields, { bun_i: int(1), bun_c: int(0) });
+    openDraft(read);
+    assert.deepEqual(["bun_i", "bun_c", "bun_z", "Copper", undefined].map(boughtPack), [true, false, false, false, false]);
 });
