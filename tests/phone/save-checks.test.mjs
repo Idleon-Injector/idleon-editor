@@ -25,8 +25,8 @@ test("checkWrite names unnamed places, type changes, flags and limits", () => {
     const after = { ...before, CloudsaveTimer: n(604900), StampLv: list([3, 4]), GemsOwned: n(2e6), Lv0_0: list([10, 7]) };
     const mask = ["StampLv", "GemsOwned", "Lv0_0", "CloudsaveTimer"];
     const { problems, noted } = checkWrite({ before, after, mask, sent: mask.slice(0, 3), paths: ["StampLv[0]", "GemsOwned", "Lv0_0[1]"], onPurpose: false });
-    assert.deepEqual(problems, ["StampLv[1] changed but no change named it (2 -> 4)", "GemsOwned: gems above 1,000,000", 'Lv0_0[1] changed type string -> number ("x" -> 7)']);
+    assert.deepEqual(problems, ["StampLv[1] changed but no change named it (2 -> 4)", "GemsOwned: Over 1,000,000 gems the game shadowbans the account.", 'Lv0_0[1] changed type string -> number ("x" -> 7)']);
     assert.deepEqual(noted, []);
     const typed = checkWrite({ before, after, mask, sent: mask.slice(0, 3), paths: ["StampLv", "GemsOwned", "Lv0_0"], onPurpose: true });
-    assert.deepEqual(typed.noted, ["GemsOwned: gems above 1,000,000"]);
+    assert.deepEqual(typed.noted, ["GemsOwned: Over 1,000,000 gems the game shadowbans the account."]);
 });

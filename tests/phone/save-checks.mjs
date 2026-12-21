@@ -1,7 +1,7 @@
 // Checks on what one save wrote: the injector's save check (checkSave in its src/cheats/core/saveCopy.js), the game's
 // cheat-flag limits, the keys and places written, item lists that go together, and value types. All on the save's own
 // raw fields (Firestore's form), so they run in Node on what the fake server got.
-import { plain } from "../../public/draft.js";
+import { banNote, plain } from "../../public/draft.js";
 import { neverWritten } from "../../public/idleon.js";
 
 const isJson = (raw) => /^\s*[[{]/.test(raw?.stringValue ?? "");
@@ -56,17 +56,13 @@ export function checkSave(values) {
 // "RateAgain": runLater(1E3, ...)). It checks the character in play, so every character's keys count here.
 // Two more flags come from jumps while playing (7: over 2 levels a second; 8: gems up 200+ inside the gem shop with
 // under 1499 paid gems) and can't come from a save alone.
-// ponytail: copied from the game; launch-safety adds the same table to the editor, import it from there once both land.
-const DEV_ITEMS = ["EquipmentCape1", "Trophy4", "TestObj5", "TestObj16", "EquipmentWeapons2"];
-export const LIMITS = [
-    { name: "class level above 2,999", key: /^Lv0_\d+$/, over: (v) => v?.[0] > 2999 },
-    { name: "gems above 1,000,000", key: /^GemsOwned$/, over: (v) => v > 1e6 },
-    { name: "STR/AGI/WIS/LUK above 1e9", key: /^PVStatList_\d+$/, over: (v) => [0, 1, 2, 3].some((i) => v?.[i] > 1e9) },
-    { name: "a dev item worn", key: /^EquipOrder_\d+$/, over: (v) => DEV_ITEMS.some((item) => Object.values(v?.[0] ?? {}).includes(item)) },
-];
-/** The limits a key's value crossed in this save: [{ key, name }]. */
+// The editor's own table of them (banNote in public/draft.js) decides.
+/** The places in a key whose value crossed one of those limits in this save: ["GemsOwned: Over 1,000,000 gems ..."]. */
 export const crossed = (key, before, after) =>
-    LIMITS.filter((limit) => limit.key.test(key) && !limit.over(before) && limit.over(after)).map(({ name }) => ({ key, name }));
+    differences(before, after)
+        .map(([way, from, to]) => [place(key, way), from, to])
+        .filter(([path, from, to]) => banNote(path, to) && !banNote(path, from))
+        .map(([path, , to]) => `${path}: ${banNote(path, to)}`);
 
 /* ---------- Item lists that go together ---------- */
 // Each place's list and its amounts are one length, and the save notes that length beside them.
@@ -151,7 +147,7 @@ export function checkWrite({ before, after, mask, sent, paths, onPurpose }) {
             else if (to !== undefined && from !== undefined && from !== null && typeof from !== typeof to)
                 problems.push(`${path} changed type ${typeof from} -> ${typeof to} (${JSON.stringify(from)} -> ${JSON.stringify(to)})`);
         }
-        for (const cross of crossed(key, was, now)) (onPurpose ? noted : problems).push(`${key}: ${cross.name}`);
+        for (const cross of crossed(key, was, now)) (onPurpose ? noted : problems).push(cross);
     }
     const had = new Set(checkSave(oldValues));
     for (const problem of checkSave(newValues)) if (!had.has(problem)) problems.push(`checkSave: ${problem}`);
