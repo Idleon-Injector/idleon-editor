@@ -198,7 +198,7 @@ try {
     fs.writeFileSync(configFile, config.replace(/exports\.startupCheats = \[[^\]]*\];/, "exports.startupCheats = [];").replace(/exports\.cheatConfig = \{[\s\S]*?\n\};/, "exports.cheatConfig = {};"));
     const out = fs.openSync(rig.dir + "/run-editor-roundtrip.log", "w");
     injector = spawn(process.execPath, ["src/main.js"], { cwd: rig.dir, stdio: ["pipe", out, out] });
-    for (let i = 0; i < 90 && !/Cheats ready!/.test(fs.readFileSync(rig.dir + "/run-editor-roundtrip.log", "utf8")); i++) await wait(2000);
+    for (let i = 0; i < 90 && !/^(Ready|.*Cheats ready!)/m.test(fs.readFileSync(rig.dir + "/run-editor-roundtrip.log", "utf8")); i++) await wait(2000);
     log("injector ready");
     game = await chromium.connectOverCDP(`http://127.0.0.1:${rig.cdp}`);
     const play = game.contexts().flatMap((context) => context.pages()).find((p) => p.url().includes("legendsofidleon.com"));
@@ -232,17 +232,17 @@ try {
     }
     if (cloud.updateTime === savedAt) throw new Error(`The game didn't save within ${GAME_SAVE_MINUTES} minutes.`);
     log("the game saved");
-    const kept = [];
+    const stayed = [];
     for (const [path, to] of Object.entries(mix.changes)) {
         const now = at(cloud.fields, path);
-        if (same(now, to)) kept.push(path);
+        if (same(now, to)) stayed.push(path);
         // Playing uses items (the Refinery takes Pocket Sand from the chest): an amount lower, but not gone, is play.
         else if (/^(ChestQuantity|ItemQTY_\d+)\[\d+\]$/.test(path) && now > 0 && now < to) {
-            kept.push(path);
+            stayed.push(path);
             log(`the game used some: ${path} is ${now}, the editor wrote ${to}`);
         } else problem(`after the game's save: ${path} is ${JSON.stringify(now)?.slice(0, 80)}, the editor wrote ${JSON.stringify(to)?.slice(0, 80)}`);
     }
-    report.steps.push({ step: "game save", kept: kept.length, of: Object.keys(mix.changes).length });
+    report.steps.push({ step: "game save", kept: stayed.length, of: Object.keys(mix.changes).length });
     checkLengths(cloud.fields, Object.keys(cloud.fields)).forEach((text) => problem("after the game's save, item lists: " + text));
     for (const i of [26, 68]) if (decode(cloud.fields.OptLacc)[i] !== decode(before.OptLacc)[i]) problem(`OptLacc[${i}] is ${decode(cloud.fields.OptLacc)[i]} after playing`);
 
