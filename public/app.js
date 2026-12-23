@@ -30,6 +30,7 @@ import {
     pageId,
     putBack,
     readAgain,
+    notice,
     restoreBackup,
     save,
     showPage,
@@ -315,8 +316,8 @@ async function backupsScreen(isHere) {
     // A backup goes back in as changes: one line on the list of changes, saved (and backed up first) like any other.
     const putIn = async (backup, title, from) => {
         try {
-            const changes = await restoreBackup(backup, title);
-            if (!changes) return tell("Same as your save now.", from);
+            const { count, note } = await restoreBackup(backup, title);
+            if (!count) return tell(note ? `Nothing to put back. ${note}` : "Same as your save now.", from);
             go("changes");
         } catch (error) {
             tell(error.message, from);
@@ -535,7 +536,7 @@ function otherRow(other) {
         h(
             "div.row__main",
             {},
-            h("span.row__names", {}, h("span.row__title", {}, other.title), h("span.row__sub", {}, who ? names()[Number(who)] : "")),
+            h("span.row__names", {}, h("span.row__title", {}, other.title), h("span.row__sub", {}, other.note ?? (who ? names()[Number(who)] : ""))),
             h("span.row__value.is-changed", {}, h("b", {}, other.sub)),
         ),
         act,
@@ -587,7 +588,7 @@ async function changesScreen(isHere) {
     update = () => {
         const count = countAll();
         title.textContent = count ? plural(count, "change") : "No changes";
-        words.textContent = count ? "Nothing is saved yet." : "Change something on a page first.";
+        words.textContent = [count ? "Nothing is saved yet." : "Change something on a page first.", notice].filter(Boolean).join(" ");
         next.disabled = !count;
         for (const group of groups) {
             group.rows.forEach((row) => row.update());
@@ -710,7 +711,8 @@ function saveScreen() {
         open: () => ({
             title: "Idleon saved in between",
             text: "Your changes now sit on that newer save. Make sure the game is closed, then try again.",
-            list: nothingSaved(),
+            // Something bought in between changes what a waiting restore does.
+            list: [...nothingSaved(), ...[notice, ...changedOthers().map((other) => other.note)].filter(Boolean).map((words) => part("wrong", words))],
             buttons: [toChanges(), again()],
         }),
         offline: () => ({

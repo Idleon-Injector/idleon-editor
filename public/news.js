@@ -2,6 +2,14 @@
 // release notes are; the page names each place once. A release adds its day at the top (see the README).
 export const NEWS = [
     {
+        date: "2026-12-23",
+        title: "Backups keep what you bought",
+        lines: [
+            "Backups: packs and gems you bought after a backup now stay when you restore it.",
+            "Backups: a restore says what it left out.",
+        ],
+    },
+    {
         date: "2026-12-21",
         title: "Apple login, safer saves and a Discord link",
         lines: [

@@ -13,7 +13,7 @@ export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"
         const f = path.join(PUB, q.url.split("?")[0] === "/" ? "index.html" : decodeURIComponent(q.url.split("?")[0]));
         if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
         r.writeHead(200, { "content-type": types[path.extname(f)] ?? "text/plain", "content-security-policy": csp }); r.end(fs.readFileSync(f));
-    }).listen(0);
+    }).listen(Number(process.env.PORT ?? 0));
     await new Promise((d) => server.on("listening", d));
     const url = `http://localhost:${server.address().port}/`;
     const g = { fields: realLogin ? {} : JSON.parse(fs.readFileSync(B + fs.readdirSync(B).pop(), "utf8")), updateTime: "2026-12-17T18:00:00.000001Z", n: 1, patches: [], mode: "ok", names, login: "ok", steamUsed: 0 };

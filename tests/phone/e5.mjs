@@ -28,6 +28,66 @@ ok("the game's mark stays", f.OptLacc === undefined || f.OptLacc.arrayValue.valu
 // Remove it from the list of changes.
 await page.locator("#screen .row", { hasText: "Backup from" }).locator(".row__act--remove").tap(); await wait(800);
 ok("removed: nothing to save", !(await page.evaluate(async () => (await import("/store.js")).hasChanges())));
+// A backup from before a pack and 500 paid gems: both stay, and the line says so.
+await page.evaluate(async () => {
+    const st = await import("/store.js"); const b = await import("/backups.js");
+    const old = structuredClone(st.save);
+    old.savedAt = "2025-12-01T00:00:00.000001Z";
+    const had = JSON.parse(old.fields.BundlesReceived.stringValue);
+    delete had.bon_c;
+    old.fields.BundlesReceived = { stringValue: JSON.stringify(had) };
+    old.fields.ServerGemsReceived = { integerValue: String(Number(Object.values(old.fields.ServerGemsReceived)[0]) - 500) };
+    old.fields.GemsOwned = { integerValue: "100" };
+    old.fields.GoneSince = { integerValue: "1" };
+    old.fields.OptLacc.arrayValue.values[3] = { integerValue: "7" }; // bon_c has its one-time gift in this list
+    await b.keepBackup(old);
+});
+await page.evaluate(() => (location.hash = "#/")); await wait(500);
+await page.evaluate(() => (location.hash = "#/backups")); await wait(900);
+await rows.nth(0).locator("button", { hasText: "Restore" }).tap(); await wait(1200); await shot("bk-bought");
+ok("says what it left out", (await text("#screen")).includes("Kept: bought gems, packs bought or unlocked since, without their gifts. Left out: 1 part."), await text("#screen"));
+const bought = await page.evaluate(async () => (await import("/store.js")).fieldsToWrite());
+ok("the pack stays", bought.BundlesReceived === undefined, JSON.stringify(bought.BundlesReceived));
+ok("the paid gems stay", bought.GemsOwned?.integerValue === "600", JSON.stringify(bought.GemsOwned));
+// 300 more paid gems and a pack bought while it waits: the reopened editor adds them and the line counts them.
+const { GemsOwned, ServerGemsReceived, BundlesReceived } = structuredClone(s.g.fields);
+const num = (raw) => Number(Object.values(raw)[0]);
+await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) => name.includes("draft-"));
+    const kept = JSON.parse(localStorage.getItem(key));
+    const [id] = Object.keys(kept.others);
+    // As if the backup had held that pack and those gems: nothing newer yet.
+    kept.changes.GemsOwned = { ...kept.changes.GemsOwned, to: 1e6, raw: { integerValue: "1000000" } };
+    kept.others[id].had = { packs: [...kept.others[id].had.packs, "bon_c"], paid: kept.changes.GemsOwned.paid };
+    localStorage.setItem(key, JSON.stringify(kept));
+});
+const reopen = async () => { await page.reload(); await wait(3000); await page.evaluate(() => (location.hash = "#/changes")); await wait(1000); };
+await reopen();
+ok("nothing newer yet: only the part that doesn't fit is said", !/Kept:|shadowbans/.test(await text("#screen")) && (await text("#screen")).includes("Left out: 1 part."));
+s.g.fields.ServerGemsReceived = { integerValue: String(num(ServerGemsReceived) + 300) };
+s.g.fields.GemsOwned = { integerValue: String(num(GemsOwned) + 300) };
+s.g.fields.BundlesReceived = { stringValue: JSON.stringify({ ...JSON.parse(BundlesReceived.stringValue), bun_zz: 1 }) };
+s.g.bump();
+await reopen(); await shot("bk-waited");
+ok("bought while it waits: said", (await text("#screen")).includes("Kept: bought gems, packs bought or unlocked since. Left out: 1 part. Over 1,000,000 gems the game shadowbans the account."), await text("#screen"));
+const waited = await page.evaluate(async () => (await import("/store.js")).fieldsToWrite());
+ok("bought while it waits: kept", waited.GemsOwned?.integerValue === "1000300" && waited.BundlesReceived === undefined, JSON.stringify(waited.GemsOwned));
+// The same restore as the editor kept it before it noted paid gems: the balance stays the save's own.
+await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) => name.includes("draft-"));
+    const kept = JSON.parse(localStorage.getItem(key));
+    delete kept.changes.GemsOwned.paid;
+    kept.changes.Money_0 = { from: 1, to: 1234, raw: { integerValue: "1234" } };
+    for (const other of Object.values(kept.others)) { delete other.had; delete other.parts; other.paths.push("Money_0"); }
+    localStorage.setItem(key, JSON.stringify(kept));
+});
+await reopen(); await shot("bk-old-draft");
+ok("waiting since the old editor: said", (await text("#screen")).includes("left out, so no bought gems get lost") && (await text("#screen")).includes("Kept: all packs, newer ones without their gifts."), await text("#screen"));
+const older = await page.evaluate(async () => (await import("/store.js")).fieldsToWrite());
+ok("waiting since the old editor: gems untouched, money put back", older.GemsOwned === undefined && older.Money_0?.integerValue === "1234", JSON.stringify([older.GemsOwned, older.Money_0]));
+Object.assign(s.g.fields, { GemsOwned, ServerGemsReceived, BundlesReceived }); s.g.bump();
+await page.locator("#screen .row", { hasText: "Backup from" }).locator(".row__act--remove").tap(); await wait(800);
+await reopen();
 // Import: not a backup, another account, then a good one.
 await page.evaluate(() => (location.hash = "#/backups")); await wait(900);
 const input = page.locator('#screen input[type="file"]');

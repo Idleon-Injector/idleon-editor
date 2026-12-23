@@ -1,7 +1,7 @@
 // node --test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asCharacter, banNote, boughtPack, brokenIn, draftChanges, fieldsToWrite, openDraft, putBackPaths, readValue, restore, writeValue } from "./public/draft.js";
+import { asCharacter, banNote, boughtPack, brokenIn, draftChanges, fieldsToWrite, gotSince, openDraft, putBackPaths, readValue, restore, writeValue } from "./public/draft.js";
 import { gga, ggaMany } from "./public/ui/services/api.js";
 
 const int = (value) => ({ integerValue: String(value) });
@@ -145,19 +145,125 @@ test("puts a backup back as it was, but not the game's own marks, packs included
     old.bun_a = int(0);
     old.Nope = int(1);
     old.Cards0 = int(3); // another kind of value: left alone
-    const keys = restore(old, (key) => /^bun_/.test(key));
+    const { keys, parts } = restore(old, (key) => /^bun_/.test(key));
     assert.deepEqual(keys.sort(), ["BundlesReceived", "Money_0", "OptLacc"]);
+    assert.deepEqual(parts.sort(), ["Cards0", "Nope"], "what doesn't fit the save is said");
     const fields = fieldsToWrite();
     assert.deepEqual(fields.Money_0, { doubleValue: 12.5 });
     assert.deepEqual(fields.OptLacc.arrayValue.values[3], int(7));
     assert.deepEqual(fields.OptLacc.arrayValue.values[26], { doubleValue: 1.5 });
     assert.deepEqual(fields.OptLacc.arrayValue.values[241], { doubleValue: 1.5 });
-    assert.deepEqual(JSON.parse(fields.BundlesReceived.stringValue), { bon_a: 1 });
+    assert.deepEqual(JSON.parse(fields.BundlesReceived.stringValue), { bon_a: 1, bun_a: 1 }, "a pack received since stays");
     assert.equal("bun_a" in fields || "Nope" in fields || "Cards0" in fields, false);
     writeValue("OptionsListAccount[4]", 9);
     assert.equal(fieldsToWrite().OptLacc.arrayValue.values[4].integerValue, "9");
     putBackPaths(keys);
     assert.deepEqual(Object.keys(draftChanges()).filter((path) => !path.startsWith("OptLacc[")), []);
+});
+
+/* A save with purchases on it: packs received, gems paid for, and the month's limited gem packs. */
+const shopped = (packs, gems, paid, limited) => {
+    const read = save();
+    Object.assign(read.fields, {
+        BundlesReceived: { stringValue: JSON.stringify(packs) },
+        GemsOwned: { doubleValue: gems },
+        ServerGemsReceived: int(paid),
+    });
+    read.fields.OptLacc.arrayValue.values = Array.from({ length: 700 }, () => int(0));
+    read.fields.OptLacc.arrayValue.values[608] = int(limited);
+    return read;
+};
+const never = (key) => /^ServerGems/.test(key);
+
+test("a backup from before a purchase takes nothing bought away", () => {
+    const before = shopped({ bun_a: 1, bun_b: 1 }, 500, 1000, 0);
+    openDraft(shopped({ bun_a: 1, bun_b: 0, bun_c: 1 }, 7000, 7501, 1));
+    const { had } = restore(before.fields, never);
+    assert.deepEqual(gotSince(had), { packs: ["bun_c"], gems: 6501 });
+    const fields = fieldsToWrite();
+    assert.deepEqual(JSON.parse(fields.BundlesReceived.stringValue), { bun_a: 1, bun_b: 1, bun_c: 1 });
+    assert.deepEqual(fields.GemsOwned, int(500 + 6501), "the backup's gems and the ones paid for since");
+    assert.equal("OptLacc" in fields, false, "the month's limited packs still count");
+    assert.equal("ServerGemsReceived" in fields, false);
+});
+
+test("a backup that only lacks a purchase changes nothing", () => {
+    openDraft(shopped({ bun_a: 1 }, 1500, 1000, 1));
+    assert.deepEqual(restore(shopped({}, 500, 0, 0).fields, never).keys, []);
+    assert.deepEqual(draftChanges(), {});
+});
+
+test("a backup put in, then something bought before it is saved: that stays too", () => {
+    const now = shopped({ bun_a: 1 }, 900, 1000, 0);
+    openDraft(now);
+    const old = shopped({ bon_a: 1 }, 500, 1000, 0);
+    old.fields.OptLacc.arrayValue.values[3] = int(7);
+    const { had } = restore(old.fields, never);
+    let kept = JSON.parse(JSON.stringify(draftChanges()));
+    assert.deepEqual(gotSince(had), { packs: ["bun_a"], gems: 0 });
+    // The game saves twice before the player does: a pack and gems, then gems again.
+    const later = shopped({ bun_a: 1, bun_d: 1 }, 3500, 3600, 0);
+    later.fields.OptLacc.arrayValue.values[26] = int(1);
+    later.fields.OptLacc.arrayValue.values[241] = int(147);
+    openDraft(later, kept);
+    assert.deepEqual(gotSince(had), { packs: ["bun_a", "bun_d"], gems: 2600 }, "the player is told of what came while it waited");
+    kept = JSON.parse(JSON.stringify(draftChanges()));
+    const last = shopped({ bun_a: 1, bun_d: 1 }, 4500, 4600, 2);
+    last.fields.OptLacc.arrayValue.values[26] = int(1);
+    last.fields.OptLacc.arrayValue.values[241] = int(147);
+    openDraft(last, kept);
+    const fields = fieldsToWrite();
+    assert.deepEqual(JSON.parse(fields.BundlesReceived.stringValue), { bon_a: 1, bun_a: 1, bun_d: 1 });
+    assert.deepEqual(fields.GemsOwned, int(500 + 3600));
+    const { values } = fields.OptLacc.arrayValue;
+    assert.deepEqual([values[3], values[26], values[241], values[608]], [int(7), int(1), int(147), int(2)]);
+});
+
+test("a pack bought while a backup waits that changed no packs is told too", () => {
+    openDraft(shopped({ bun_a: 1 }, 900, 1000, 0));
+    const { had, keys } = restore(shopped({ bun_a: 1 }, 500, 1000, 0).fields, never);
+    assert.deepEqual(keys, ["GemsOwned"]);
+    openDraft(shopped({ bun_a: 1, bun_d: 1 }, 900, 1000, 0), JSON.parse(JSON.stringify(draftChanges())));
+    assert.deepEqual(gotSince(had), { packs: ["bun_d"], gems: 0 });
+});
+
+test("a backup that waits since before the editor noted paid gems leaves the balance alone", () => {
+    // As the editor before kept it: the whole value, without how many paid gems the save had.
+    const kept = { GemsOwned: { from: 900, to: 500, raw: { doubleValue: 500 } } };
+    assert.deepEqual(openDraft(shopped({}, 7401, 7501, 0), kept), ["GemsOwned"]);
+    assert.deepEqual(draftChanges(), {});
+});
+
+test("a typed gem number gets the gems paid for while it waits", () => {
+    openDraft(shopped({}, 900, 1000, 0));
+    writeValue("GemsOwned", 5000);
+    let kept = JSON.parse(JSON.stringify(draftChanges()));
+    // Gems spent or earned in play don't move it.
+    assert.deepEqual(openDraft(shopped({}, 700, 1000, 0), kept), []);
+    assert.equal(readValue("GemsOwned"), 5000);
+    kept = JSON.parse(JSON.stringify(draftChanges()));
+    openDraft(shopped({}, 7201, 7501, 0), kept);
+    kept = JSON.parse(JSON.stringify(draftChanges()));
+    openDraft(shopped({}, 7201, 7501, 0), kept);
+    assert.deepEqual(fieldsToWrite().GemsOwned, int(11501), "once, however often the save is read");
+});
+
+test("a gem number typed before the editor noted paid gems only stays on the balance it was typed over", () => {
+    const kept = { GemsOwned: { from: 900, to: 5000 } };
+    assert.deepEqual(openDraft(shopped({}, 900, 1000, 0), kept), []);
+    assert.equal(readValue("GemsOwned"), 5000);
+    assert.deepEqual(openDraft(shopped({}, 7401, 7501, 0), kept), ["GemsOwned"]);
+    assert.equal(readValue("GemsOwned"), 7401);
+});
+
+test("a backup from before the game made a list longer keeps its new places", () => {
+    openDraft(shopped({}, 0, 0, 2));
+    const old = shopped({}, 0, 0, 0);
+    old.fields.OptLacc.arrayValue.values.length = 600;
+    old.fields.OptLacc.arrayValue.values[3] = int(7);
+    restore(old.fields, never);
+    const { values } = fieldsToWrite().OptLacc.arrayValue;
+    assert.deepEqual([values.length, values[3], values[608]], [700, int(7), int(2)]);
 });
 
 test("puts a list of names back by place, beside its amounts", () => {
@@ -167,7 +273,7 @@ test("puts a list of names back by place, beside its amounts", () => {
     now.fields.ChestQuantity = { arrayValue: { values: [int(30750), int(0)] } };
     openDraft(now);
     const old = { ChestOrder: names("Blank", "Copper"), ChestQuantity: { arrayValue: { values: [int(0), int(30750)] } } };
-    assert.deepEqual(restore(old, () => false).sort(), ["ChestOrder", "ChestQuantity"]);
+    assert.deepEqual(restore(old, () => false).keys.sort(), ["ChestOrder", "ChestQuantity"]);
     assert.deepEqual(fieldsToWrite().ChestOrder, old.ChestOrder);
     openDraft(now, structuredClone(draftChanges()));
     assert.deepEqual(readValue("ChestOrder"), ["Blank", "Copper"], "kept in its order over a save read again");

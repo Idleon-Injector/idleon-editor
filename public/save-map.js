@@ -81,5 +81,8 @@ export const GROWS = new Set(["ChestOrder", "ChestQuantity"]);
 /** Never written: the game's own marks on an account, and the newest version that loaded the save. */
 export const NEVER = new Set(["OptLacc[26]", "OptLacc[241]"]);
 
+/** What counts real purchases: an older save never puts these back. The month's gem packs with a limit, and its month. */
+export const BOUGHT = new Set(["OptLacc[608]", "OptLacc[609]"]);
+
 /** Texts that hold one letter for each thing owned; the order of the letters says nothing. */
 export const LETTERS = new Set(["OptLacc[311]", "Gaming[12]", "Ninja[102][9]"]);
