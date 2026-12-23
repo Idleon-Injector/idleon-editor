@@ -385,26 +385,29 @@ export const restoreBackup = (backup, title) =>
         if (backup?.save?.uid !== save.uid || !backup.save.fields || typeof backup.save.fields !== "object")
             throw new Error("This backup is from another account.");
         const { keys: paths, parts, had } = restore(backup.save.fields, neverWritten);
-        const kept = { had, parts: parts.length };
+        const kept = { had, parts: parts.length, paths };
         const note = backupNote(kept);
         // What was changed before in those parts gave way to the backup.
         for (const [key, mark] of Object.entries(marks)) if (!mark.paths.some((path) => path in draftChanges())) delete marks[key];
-        if (paths.length) others[`backup-${backup.at}`] = { page: "backups", title, sub: plural(paths.length), ...kept, paths };
+        if (paths.length) others[`backup-${backup.at}`] = { page: "backups", title, sub: plural(paths.length), ...kept };
         staleOthers(new Set());
         await finish();
         return { count: paths.length, note };
     });
 /*
  * The player's line on what a restore keeps and leaves out, from the save as it is now: it also counts what was bought
- * while the restore waits. A pack's one-time gifts go, as the backup is from before them. A restore that waits since
- * before the editor noted what the backup had gets a line that is true in any case.
+ * while the restore waits. A pack's one-time gifts go when the restore puts back where they are, as the backup is from
+ * before them. A restore that waits since before the editor noted what the backup had gets a line that is true in any case.
  */
-const backupNote = ({ had, parts }) => {
-    if (!had) return "Kept: all packs, newer ones without their gifts.";
+const backupNote = ({ had, parts, paths }) => {
+    const limit = paths.map((path) => banNote(path, draftChanges()[path]?.to)).find(Boolean);
+    if (!had) return ["Kept: all packs, newer ones without their gifts.", limit].filter(Boolean).join(" ");
+    const touches = (keys) => paths.some((path) => keys.test(path));
+    const [items, options] = [touches(/^(Inventory|Item|Equip|Chest)/), touches(/^OptLacc$/)];
     const { packs, gems } = gotSince(had);
-    const gifts = packs.some((code) => packGifts[code]?.gives.length || packGifts[code]?.adds.length);
+    const gifts = packs.some((code) => (items && packGifts[code]?.gives.length) || (options && packGifts[code]?.adds.length));
     const stays = [gems && "bought gems", packs.length && `packs bought or unlocked since${gifts ? ", without their gifts" : ""}`].filter(Boolean);
-    return [stays.length && `Kept: ${stays.join(", ")}.`, parts && `Left out: ${parts} part${parts === 1 ? "" : "s"}.`].filter(Boolean).join(" ");
+    return [stays.length && `Kept: ${stays.join(", ")}.`, parts && `Left out: ${parts} part${parts === 1 ? "" : "s"}.`, limit].filter(Boolean).join(" ");
 };
 const plural = (n) => `${n} part${n === 1 ? "" : "s"} of the save`;
 export const copyChanges = (lines) => lines.map((line) => [line, now(line), bulkOf(line)]);

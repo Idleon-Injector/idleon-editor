@@ -118,6 +118,25 @@ const edit = async (s, mix) =>
         const changes = Object.fromEntries(Object.entries((await import("/draft.js")).draftChanges()).map(([path, { to }]) => [path, to]));
         return { done, changes, sent: Object.keys(st.fieldsToWrite()) };
     }, mix);
+/*
+ * Makes the oldest backup look like one from before every pack and up to 500 of the paid gems, as a new one on top of the
+ * list. Restoring it must still end on the save as it was: what was bought stays. Gives how much it took out.
+ */
+const beforePurchases = (s) =>
+    s.page.evaluate(async () => {
+        const { readBackups, keepBackup } = await import("/backups.js");
+        const { save } = (await readBackups((await import("/store.js")).save.uid)).at(-1);
+        const { fields } = save;
+        const number = (raw) => Number(Object.values(raw)[0]);
+        const received = JSON.parse(fields.BundlesReceived.stringValue);
+        const packs = Object.keys(received).filter((code) => Number(received[code]) === 1);
+        for (const code of packs) received[code] = 0;
+        fields.BundlesReceived.stringValue = JSON.stringify(received);
+        const gems = Math.max(0, Math.min(500, Math.floor(number(fields.GemsOwned)), number(fields.ServerGemsReceived))) || 0;
+        for (const key of ["GemsOwned", "ServerGemsReceived"]) fields[key] = { doubleValue: number(fields[key]) - gems };
+        await keepBackup({ ...save, savedAt: "2026-01-01T00:00:00.000001Z" });
+        return { packs: packs.length, gems };
+    });
 /* Saves through the save screen, as a player does. Gives what the screen said. */
 async function saveScreen(s) {
     await s.page.evaluate(() => (location.hash = "#/save"));
@@ -227,7 +246,7 @@ try {
     checkLengths(cloud.fields, Object.keys(cloud.fields)).forEach((text) => problem("after the game's save, item lists: " + text));
     for (const i of [26, 68]) if (decode(cloud.fields.OptLacc)[i] !== decode(before.OptLacc)[i]) problem(`OptLacc[${i}] is ${decode(cloud.fields.OptLacc)[i]} after playing`);
 
-    // 4. The game closes; the editor puts the backup from before back.
+    // 4. The game closes; the editor puts the backup from before back, made to look older than the account's purchases.
     const cdp = await game.newBrowserCDPSession();
     await cdp.send("Browser.close").catch(() => {});
     game = undefined;
@@ -235,10 +254,15 @@ try {
     await s.page.reload();
     await s.page.waitForSelector(".worlds, .home, nav", { timeout: 30000 });
     await s.wait(2000);
+    const bought = await beforePurchases(s);
+    log("backup without", bought.packs, "packs and", bought.gems, "paid gems");
     await s.page.evaluate(() => (location.hash = "#/backups"));
     await s.wait(1500);
-    await s.page.locator("#screen button", { hasText: "Restore" }).last().click();
+    await s.page.locator("#screen button", { hasText: "Restore" }).first().click();
     await s.wait(1500);
+    const line = (await s.page.locator("#screen").innerText()).match(/Kept: [^.]*\./)?.[0] ?? "";
+    log("list of changes:", line || "no line on what was kept");
+    if ((bought.packs || bought.gems) && !line) problem("the list of changes doesn't say what was kept");
     const restored = await saveScreen(s);
     log("restore save screen:", restored.slice(0, 80));
     if (!restored.startsWith("Saved")) throw new Error("The restore didn't save: " + restored);
@@ -255,7 +279,7 @@ try {
     );
     if (differ.length) problem(`after restoring, ${differ.length} keys differ from the backup: ${differ.slice(0, 12).join(" ")}`);
     checkLengths(back, Object.keys(back)).forEach((text) => problem("after restoring, item lists: " + text));
-    report.steps.push({ step: "restore", back: same_, of: Object.keys(mix.changes).length, keysDiffer: differ });
+    report.steps.push({ step: "restore", bought, line, back: same_, of: Object.keys(mix.changes).length, keysDiffer: differ });
     log("restore put back", same_, "of", Object.keys(mix.changes).length, "places");
 } catch (error) {
     problem("stopped: " + error.message);
