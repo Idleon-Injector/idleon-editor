@@ -198,7 +198,7 @@ try {
     fs.writeFileSync(configFile, config.replace(/exports\.startupCheats = \[[^\]]*\];/, "exports.startupCheats = [];").replace(/exports\.cheatConfig = \{[\s\S]*?\n\};/, "exports.cheatConfig = {};"));
     const out = fs.openSync(rig.dir + "/run-editor-roundtrip.log", "w");
     injector = spawn(process.execPath, ["src/main.js"], { cwd: rig.dir, stdio: ["pipe", out, out] });
-    for (let i = 0; i < 90 && !/Cheats ready!/.test(fs.readFileSync(rig.dir + "/run-editor-roundtrip.log", "utf8")); i++) await wait(2000);
+    for (let i = 0; i < 90 && !/^(Ready|.*Cheats ready!)/m.test(fs.readFileSync(rig.dir + "/run-editor-roundtrip.log", "utf8")); i++) await wait(2000);
     log("injector ready");
     game = await chromium.connectOverCDP(`http://127.0.0.1:${rig.cdp}`);
     const play = game.contexts().flatMap((context) => context.pages()).find((p) => p.url().includes("legendsofidleon.com"));
