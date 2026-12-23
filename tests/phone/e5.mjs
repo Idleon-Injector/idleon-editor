@@ -39,6 +39,7 @@ await page.evaluate(async () => {
     old.fields.ServerGemsReceived = { integerValue: String(Number(Object.values(old.fields.ServerGemsReceived)[0]) - 500) };
     old.fields.GemsOwned = { integerValue: "100" };
     old.fields.GoneSince = { integerValue: "1" };
+    old.fields.OptLacc.arrayValue.values[3] = { integerValue: "7" }; // bon_c has its one-time gift in this list
     await b.keepBackup(old);
 });
 await page.evaluate(() => (location.hash = "#/")); await wait(500);
@@ -56,20 +57,21 @@ await page.evaluate(() => {
     const kept = JSON.parse(localStorage.getItem(key));
     const [id] = Object.keys(kept.others);
     // As if the backup had held that pack and those gems: nothing newer yet.
+    kept.changes.GemsOwned = { ...kept.changes.GemsOwned, to: 1e6, raw: { integerValue: "1000000" } };
     kept.others[id].had = { packs: [...kept.others[id].had.packs, "bon_c"], paid: kept.changes.GemsOwned.paid };
     localStorage.setItem(key, JSON.stringify(kept));
 });
 const reopen = async () => { await page.reload(); await wait(3000); await page.evaluate(() => (location.hash = "#/changes")); await wait(1000); };
 await reopen();
-ok("nothing newer yet: only the part that doesn't fit is said", !(await text("#screen")).includes("Kept:") && (await text("#screen")).includes("Left out: 1 part."));
+ok("nothing newer yet: only the part that doesn't fit is said", !/Kept:|shadowbans/.test(await text("#screen")) && (await text("#screen")).includes("Left out: 1 part."));
 s.g.fields.ServerGemsReceived = { integerValue: String(num(ServerGemsReceived) + 300) };
 s.g.fields.GemsOwned = { integerValue: String(num(GemsOwned) + 300) };
 s.g.fields.BundlesReceived = { stringValue: JSON.stringify({ ...JSON.parse(BundlesReceived.stringValue), bun_zz: 1 }) };
 s.g.bump();
 await reopen(); await shot("bk-waited");
-ok("bought while it waits: said", (await text("#screen")).includes("Kept: bought gems, packs bought or unlocked since. Left out: 1 part."), await text("#screen"));
+ok("bought while it waits: said", (await text("#screen")).includes("Kept: bought gems, packs bought or unlocked since. Left out: 1 part. Over 1,000,000 gems the game shadowbans the account."), await text("#screen"));
 const waited = await page.evaluate(async () => (await import("/store.js")).fieldsToWrite());
-ok("bought while it waits: kept", waited.GemsOwned?.integerValue === "900" && waited.BundlesReceived === undefined, JSON.stringify(waited.GemsOwned));
+ok("bought while it waits: kept", waited.GemsOwned?.integerValue === "1000300" && waited.BundlesReceived === undefined, JSON.stringify(waited.GemsOwned));
 // The same restore as the editor kept it before it noted paid gems: the balance stays the save's own.
 await page.evaluate(() => {
     const key = Object.keys(localStorage).find((name) => name.includes("draft-"));
