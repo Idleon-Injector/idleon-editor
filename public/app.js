@@ -30,6 +30,7 @@ import {
     pageId,
     putBack,
     readAgain,
+    notice,
     restoreBackup,
     save,
     showPage,
@@ -587,7 +588,7 @@ async function changesScreen(isHere) {
     update = () => {
         const count = countAll();
         title.textContent = count ? plural(count, "change") : "No changes";
-        words.textContent = count ? "Nothing is saved yet." : "Change something on a page first.";
+        words.textContent = [count ? "Nothing is saved yet." : "Change something on a page first.", notice].filter(Boolean).join(" ");
         next.disabled = !count;
         for (const group of groups) {
             group.rows.forEach((row) => row.update());
@@ -710,7 +711,8 @@ function saveScreen() {
         open: () => ({
             title: "Idleon saved in between",
             text: "Your changes now sit on that newer save. Make sure the game is closed, then try again.",
-            list: nothingSaved(),
+            // Something bought in between changes what a waiting restore does.
+            list: [...nothingSaved(), ...[notice, ...changedOthers().map((other) => other.note)].filter(Boolean).map((words) => part("wrong", words))],
             buttons: [toChanges(), again()],
         }),
         offline: () => ({

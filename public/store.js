@@ -6,6 +6,7 @@ import {
     banNote,
     draftChanges,
     fieldsToWrite,
+    gotSince,
     isShared,
     openDraft,
     pathsOf,
@@ -58,13 +59,16 @@ let others = {}; // what a page's button changed that no line shows: id -> { pag
 const draftKey = () => `draft-${save.uid}`;
 const keepDraft = () => keepAs(draftKey(), { changes: draftChanges(), marks, others });
 
+/** What the last save read made of a waiting change, for the list of changes to say: "" for nothing. */
+export let notice = "";
 /** Takes a save just read and puts the player's waiting changes on top of it. Resolves once their pages are ready. */
 export async function openSave(next) {
     const kept = save?.uid === next.uid ? { changes: draftChanges(), marks, others } : read(draftKeyOf(next), {});
     save = next;
-    openDraft(next, kept.changes);
+    const left = openDraft(next, kept.changes);
     marks = kept.marks ?? {};
     others = kept.others ?? {};
+    notice = left.length ? "Your waiting gem number was left out, so no bought gems get lost." : "";
     if (!(state.who < next.names.length)) state.who = 0;
     mounted.forEach((page) => page.el.remove());
     mounted.clear();
@@ -253,7 +257,7 @@ export const bulkOf = (line) => marks[line.key]?.bulk;
 export const banNoteOf = (line) =>
     (marks[line.key]?.paths ?? []).map((path) => banNote(path, draftChanges()[path]?.to)).find(Boolean);
 const inDraft = (paths) => paths.some((path) => path in draftChanges());
-export const changedOthers = () => Object.entries(others).filter(([, other]) => inDraft(other.paths)).map(([id, other]) => ({ id, ...other }));
+export const changedOthers = () => Object.entries(others).filter(([, other]) => inDraft(other.paths)).map(([id, other]) => ({ id, ...other, note: other.page === "backups" ? backupNote(other) : undefined }));
 /** Changes nothing above shows, so the list of changes can still name them. */
 export const loosePaths = () => {
     const shown = new Set([...changedLines().flatMap((line) => marks[line.key].paths), ...changedOthers().flatMap((other) => other.paths)]);
@@ -380,22 +384,27 @@ export const restoreBackup = (backup, title) =>
     inTurn(async () => {
         if (backup?.save?.uid !== save.uid || !backup.save.fields || typeof backup.save.fields !== "object")
             throw new Error("This backup is from another account.");
-        const { keys: paths, ...left } = restore(backup.save.fields, neverWritten);
-        const note = leftOut(left);
+        const { keys: paths, parts, had } = restore(backup.save.fields, neverWritten);
+        const kept = { had, parts: parts.length };
+        const note = backupNote(kept);
         // What was changed before in those parts gave way to the backup.
         for (const [key, mark] of Object.entries(marks)) if (!mark.paths.some((path) => path in draftChanges())) delete marks[key];
-        if (paths.length) others[`backup-${backup.at}`] = { page: "backups", title, sub: plural(paths.length), note, paths };
+        if (paths.length) others[`backup-${backup.at}`] = { page: "backups", title, sub: plural(paths.length), ...kept, paths };
         staleOthers(new Set());
         await finish();
         return { count: paths.length, note };
     });
-/* What the player got since the backup stays, except a pack's one-time items: the backup is from before them. */
-const leftOut = ({ packs, gems, parts }) => {
+/*
+ * The player's line on what a restore keeps and leaves out, from the save as it is now: it also counts what was bought
+ * while the restore waits. A pack's one-time gifts go, as the backup is from before them. A restore that waits since
+ * before the editor noted what the backup had gets a line that is true in any case.
+ */
+const backupNote = ({ had, parts }) => {
+    if (!had) return "Kept: all packs, newer ones without their gifts.";
+    const { packs, gems } = gotSince(had);
     const gifts = packs.some((code) => packGifts[code]?.gives.length || packGifts[code]?.adds.length);
-    const stays = [packs.length && `newer packs${gifts ? " without their gifts" : ""}`, gems && "bought gems"].filter(Boolean);
-    return [stays.length && `Kept: ${stays.join(", ")}.`, parts.length && `Left out: ${parts.length} part${parts.length === 1 ? "" : "s"}.`]
-        .filter(Boolean)
-        .join(" ");
+    const stays = [gems && "bought gems", packs.length && `packs bought or unlocked since${gifts ? ", without their gifts" : ""}`].filter(Boolean);
+    return [stays.length && `Kept: ${stays.join(", ")}.`, parts && `Left out: ${parts} part${parts === 1 ? "" : "s"}.`].filter(Boolean).join(" ");
 };
 const plural = (n) => `${n} part${n === 1 ? "" : "s"} of the save`;
 export const copyChanges = (lines) => lines.map((line) => [line, now(line), bulkOf(line)]);

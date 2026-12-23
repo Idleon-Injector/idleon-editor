@@ -202,7 +202,9 @@ export function undo(before, written, now) {
             const [then, brought] = [valueIn(was), valueIn(written[key])];
             const since = Object.entries(valueIn(now.fields[key])).filter(([code, n]) => Number(n) > Number(then[code] ?? 0) && Number(n) > Number(brought[code] ?? 0));
             if (since.length) raw = like(was, { ...then, ...Object.fromEntries(since) });
-        } else raw = overNow(now.fields, key, was, paidGems(before.fields)).raw ?? was;
+        } else raw = overNow(now.fields, key, was).raw ?? was;
+        const paid = key === "GemsOwned" ? paidGems(now.fields) - paidGems(before.fields) : 0;
+        if (paid > 0) raw = rawOf(valueIn(raw) + paid);
         if (!same(valueIn(raw), valueIn(now.fields[key]), false)) fields[key] = raw;
     }
     return fields;
