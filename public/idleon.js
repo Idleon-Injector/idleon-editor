@@ -1,13 +1,14 @@
 // Login and save access for the player's own Idleon account. Everything runs in the browser: the only servers it talks
 // to are Google's login, Steam's, and the game's own Firebase project. Errors carry a message written for the player.
-import { brokenIn, plain } from "./draft.js";
+import { brokenIn, plain, same, valueIn } from "./draft.js";
 import GAME_VERSION from "./game/version.js";
 
 // The game's public web settings and the Google login its desktop version uses; both ship inside the game.
 const API_KEY = "AIzaSyAU62kOE6xhSrFqoXQPv6_WHxYilmoUxDk";
 const GOOGLE_ID = "267901585099-u6fjd75v6k9gefq7bcokcndv99riir5j";
 const GOOGLE_SECRET = "HzoZF-UKUNfFwBuz4vafwsaR";
-const DOCS = "https://firestore.googleapis.com/v1/projects/idlemmo/databases/(default)/documents";
+const ROOT = "projects/idlemmo/databases/(default)/documents";
+const DOCS = `https://firestore.googleapis.com/v1/${ROOT}`;
 const LOGIN_KEY = "login";
 
 // The game keeps the device's copy when its number is higher than the cloud's. It runs ahead by the seconds since the
@@ -234,7 +235,7 @@ export const readSave = async () => {
         // Only for the highest levels some pets raise: without them those are a bit lower, nothing else.
         request(`https://idlemmo.firebaseio.com/_comp/${uid}.json?auth=${value}`).catch(() => ({ ok: false })),
     ]);
-    if (save.status === 404) throw new Error("This account has no save. Use the same login as in the game.");
+    if (save.status === 404) throw fail("This account has no save. Use the same login as in the game.", "no-save");
     if (!names.ok || !save.ok) throw new Error("Couldn't read your save. Try again.");
     return {
         uid,
@@ -271,6 +272,24 @@ const inOrder = (value) =>
           : value;
 const isSame = (a, b) => JSON.stringify(inOrder(a)) === JSON.stringify(inOrder(b));
 
+/*
+ * One write of these keys, all or nothing, and only if nothing was saved since `savedAt`. The usual way names each key in
+ * the web address. A whole save has over 500 of them, 18,000 characters, which not every server or phone network takes, so
+ * a large one sends the names in the body (Firestore's commit).
+ * ponytail: two ways only until commit is proven on a real account; then it can take every save.
+ */
+const LONG = 6000;
+const send = ({ uid, value, savedAt, fields }) => {
+    const headers = { authorization: `Bearer ${value}`, "content-type": "application/json" };
+    const fieldPaths = Object.keys(fields).map(fieldPath);
+    const query = new URLSearchParams(fieldPaths.map((path) => ["updateMask.fieldPaths", path]));
+    query.append("currentDocument.updateTime", savedAt);
+    if (String(query).length <= LONG) return request(`${DOCS}/_data/${uid}?${query}`, { method: "PATCH", headers, body: JSON.stringify({ fields }) });
+    const write = { update: { name: `${ROOT}/_data/${uid}`, fields }, updateMask: { fieldPaths }, currentDocument: { updateTime: savedAt } };
+    // Most of a megabyte: more time than a small one on a slow phone.
+    return request(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes: [write] }), signal: AbortSignal.timeout(90000) });
+};
+
 /**
  * Writes `changed` ({ key: raw value }) over `save`, all at once, and returns the save read back from the server.
  * An error's `code` says what is known: "changed" and "refused", nothing was saved; "unsure", the answer got lost.
@@ -294,17 +313,10 @@ export const writeFields = async (save, changed) => {
     };
 
     const { value, uid } = await getLogin();
-    // Only these keys, and only if nothing was saved since `save` was read.
-    const query = new URLSearchParams(Object.keys(fields).map((key) => ["updateMask.fieldPaths", fieldPath(key)]));
-    query.append("currentDocument.updateTime", save.savedAt);
     let ok;
     let after;
     try {
-        ({ ok } = await request(`${DOCS}/_data/${uid}?${query}`, {
-            method: "PATCH",
-            headers: { authorization: `Bearer ${value}`, "content-type": "application/json" },
-            body: JSON.stringify({ fields }),
-        }));
+        ({ ok } = await send({ uid, value, savedAt: save.savedAt, fields }));
         after = await readSave();
     } catch {
         throw fail("The connection dropped while saving. Try again to check.", "unsure");
@@ -319,4 +331,41 @@ export const writeFields = async (save, changed) => {
     for (const key of Object.keys(fields))
         if (!isSame(after.fields[key], fields[key])) throw fail("The game saved over your changes.", "changed");
     return after;
+};
+
+/**
+ * Looks again for a few minutes after saving, whether an open game wrote its old save over it. `before` is the save as it
+ * was, `after` what writeFields gave back, `keys` what was written. Only asks when the save last changed, and reads all of
+ * it once that moved. A game opened since saves too, with new values: only keys that are back at their old value, or a
+ * save number below ours, say it was an old one.
+ * Resolves to { state: "kept" | "overwritten" | "unsure", keys, save }: "unsure" when the last look didn't get through,
+ * `keys` are the ones that went back. `signal` stops it early ("stopped").
+ */
+export const watchSave = async (before, after, keys, { minutes = 5, every = 30000, signal } = {}) => {
+    let seen = after.savedAt;
+    let looked = false;
+    const raised = numberIn(after, "CloudsaveTimer");
+    const changed = keys.filter((key) => !isSame(before.fields[key], after.fields[key]));
+    for (let left = Math.ceil((minutes * 60000) / every); left; left--) {
+        await new Promise((done) => {
+            const timer = setTimeout(done, every);
+            signal?.addEventListener("abort", () => (clearTimeout(timer), done()), { once: true });
+        });
+        if (signal?.aborted) return { state: "stopped", keys: [] };
+        try {
+            const { value, uid } = await getLogin();
+            // Another account is logged in by now: nothing to say about this one.
+            if (uid !== after.uid) return { state: "stopped", keys: [] };
+            const { ok, body } = await request(`${DOCS}/_data/${uid}?mask.fieldPaths=CloudsaveTimer`, { headers: { authorization: `Bearer ${value}` } });
+            looked = ok;
+            if (!ok || body.updateTime === seen) continue;
+            const save = await readSave();
+            const back = changed.filter((key) => key in save.fields && same(valueIn(save.fields[key]), valueIn(before.fields[key]), false));
+            if (back.length || numberIn(save, "CloudsaveTimer") < raised) return { state: "overwritten", keys: back, save };
+            seen = save.savedAt;
+        } catch {
+            looked = false;
+        }
+    }
+    return { state: looked ? "kept" : "unsure", keys: [] };
 };

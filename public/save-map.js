@@ -83,6 +83,8 @@ export const NEVER = new Set(["OptLacc[26]", "OptLacc[241]"]);
 
 /** What counts real purchases: an older save never puts these back. The month's gem packs with a limit, and its month. */
 export const BOUGHT = new Set(["OptLacc[608]", "OptLacc[609]"]);
+/** The game's second cheat flag (gem items give no gems): an older save must not clear it either. */
+export const CHEAT_FLAG = "OptLacc[68]";
 
 /** Texts that hold one letter for each thing owned; the order of the letters says nothing. */
 export const LETTERS = new Set(["OptLacc[311]", "Gaming[12]", "Ninja[102][9]"]);
