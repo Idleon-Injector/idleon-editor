@@ -141,3 +141,31 @@ write("version", version);
 // Every file here, so the editor can fetch them ahead while the player looks around (app.js warmUp).
 writeFileSync(join(out, "index.js"), `// Made by tools/game-lists.mjs.\nexport default ${JSON.stringify(readdirSync(out).filter((name) => name !== "index.js"))};\n`);
 console.log(`${count} lists, ${Object.keys(items).length} items, ${Object.keys(monsters).length} monsters`);
+
+/*
+ * Every key the game writes to the cloud save, for public/save-keys.js (its test fails while a new one has no rule).
+ * "_#" stands for a character's position. Three groups of keys are named in the game's own maps.
+ */
+function saveKeysOf(text) {
+    const code = text.replaceAll("\n", "");
+    const keys = new Set();
+    const inMap = (map) => new Set([...code.matchAll(new RegExp(`getGameAttribute\\("${map}"\\)\\.h\\.(\\w+)`, "g"))].map(([, name]) => name));
+    const groups = { CY: "CurrenciesOwned", FamVal: "FamilyValuesMap", PV: "PersonalValuesMap", PVt: null };
+    for (const [, name, more] of code.matchAll(/\.addSaveEntry\w*\("(\w+)"(\+[^,]*)?,/g)) {
+        if (!more) keys.add(name);
+        else if (name in groups) for (const inside of groups[name] ? inMap(groups[name]) : []) keys.add(`${name}${inside}${name === "PV" ? "_#" : ""}`);
+        else if (name.endsWith("_")) keys.add(`${name}#`);
+        else if (/^\+\w+\.engine\.getGameAttribute\("DummyText3?"\)$/.test(more)) keys.add(`${name}_#`);
+        // CauldronJobs0 and 1, Cards0…: a number behind the name.
+        else keys.add(`${name}*`);
+    }
+    // The one the game saves as text, under another start.
+    if (keys.delete("PVStarSign_#")) keys.add("PVtStarSign_#");
+    // Only inside the running game: which character the player switches to.
+    keys.delete("FamValSwapPlayerStatus");
+    if (keys.size < 190) throw new Error(`Only ${keys.size} save keys found: the way the game writes its save moved.`);
+    return [...keys].sort();
+}
+// How many of the account's options the game's code uses: one past the highest.
+const options = 1 + Math.max(...[...game.matchAll(/getGameAttribute\("OptionsListAccount"\)\[(\d+)\]/g)].map(([, slot]) => Number(slot)));
+writeFileSync(join(import.meta.dirname, "save-keys.json"), `${JSON.stringify({ options, keys: saveKeysOf(game) }, null, 1)}\n`);

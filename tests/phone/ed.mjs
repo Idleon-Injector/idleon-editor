@@ -8,6 +8,9 @@ const csp = fs.readFileSync(PUB + "/_headers", "utf8").match(/Content-Security-P
 const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 // `realLogin`: a refresh token; the editor then talks to the game's real servers with it (roundtrip.mjs), nothing fake.
 // `device`: other browser settings than the phone's (a desktop screenshot).
+// WIDTH=1366 (or 1920) runs a test in a PC window instead of the phone. Touch stays on, as the tests tap.
+const wide = Number(process.env.WIDTH);
+const PC = wide && { viewport: { width: wide, height: Math.round((wide * 9) / 16) }, deviceScaleFactor: 1, hasTouch: true, acceptDownloads: true };
 export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"], realLogin, device } = {}) {
     const server = http.createServer((q, r) => {
         const f = path.join(PUB, q.url.split("?")[0] === "/" ? "index.html" : decodeURIComponent(q.url.split("?")[0]));
@@ -19,7 +22,7 @@ export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"
     const g = { fields: realLogin ? {} : JSON.parse(fs.readFileSync(B + fs.readdirSync(B).pop(), "utf8")), updateTime: "2026-12-17T18:00:00.000001Z", n: 1, patches: [], mode: "ok", names, login: "ok", steamUsed: 0 };
     g.bump = () => (g.updateTime = `2026-12-17T18:00:00.0001${String(++g.n).padStart(2, "0")}Z`);
     const browser = await chromium.launch({ executablePath: process.env.BROWSER, headless: true });
-    const ctx = await browser.newContext(device ?? { viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true });
+    const ctx = await browser.newContext(device ?? (PC || { viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true }));
     const json = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
     // The site's own Apple relay (worker.js): "done" once the player has logged in on Apple's page.
     await ctx.route(/\/apple\/(code|status)$/, (route) => {
@@ -43,15 +46,17 @@ export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"
         if (u.includes("signInWithCustomToken")) return JSON.parse(q.postData()).token === "ct" ? json(route, { idToken: "h." + Buffer.from(JSON.stringify({ user_id: "u1" })).toString("base64url") + ".s", refreshToken: "r", expiresIn: "3600" }) : json(route, {}, 400); // like the real one: no localId
         if (u.includes("securetoken")) return g.login === "dead" ? json(route, {}, 400) : json(route, { id_token: "t", user_id: "u1", refresh_token: "r", expires_in: "3600" });
         // Only the logged-in account's save is there.
-        if (!/\/_uid\/u1\.json|\/_data\/u1|\/_comp\/u1\.json/.test(u)) return json(route, {}, 404);
+        const commit = u.endsWith("/documents:commit") && q.method() === "POST" ? q.postDataJSON().writes[0] : undefined;
+        if (!/\/_uid\/u1\.json|\/_data\/u1|\/_comp\/u1\.json/.test(commit ? `/${commit.update.name}` : u)) return json(route, {}, 404);
         if (u.includes("/_uid/")) return json(route, g.names);
-        if (q.method() !== "PATCH") return json(route, { fields: g.fields, updateTime: g.updateTime });
+        if (q.method() !== "PATCH" && !commit) return json(route, { fields: g.fields, updateTime: g.updateTime });
+        // A large save names its keys in the body (idleon.js, send).
         const p = new URL(u).searchParams;
-        if (p.get("currentDocument.updateTime") !== g.updateTime) return json(route, {}, 400);
+        if ((commit?.currentDocument.updateTime ?? p.get("currentDocument.updateTime")) !== g.updateTime) return json(route, {}, 400);
         if (g.mode === "refuse") return json(route, {}, 403);
         if (g.mode === "full") return json(route, {}, 500);
-        const { fields } = q.postDataJSON();
-        g.patches.push({ mask: p.getAll("updateMask.fieldPaths"), fields });
+        const { fields } = commit?.update ?? q.postDataJSON();
+        g.patches.push({ mask: commit?.updateMask.fieldPaths ?? p.getAll("updateMask.fieldPaths"), fields, ...(commit && { commit: true }) });
         g.fields = { ...g.fields, ...fields }; g.bump();
         if (g.mode === "lost") { g.mode = "offline"; return route.abort(); }
         return json(route, {});

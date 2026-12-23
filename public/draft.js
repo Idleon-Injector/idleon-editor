@@ -1,7 +1,7 @@
 // What the player changed but hasn't saved yet: values by their place in the save ("StampLv[0][3]"), over the save as it
 // was read. The pages ask by the game's own path ("StampLevel[0][3]"); save-map.js says where that lives. Nothing here
 // talks to a server; `fieldsToWrite` gives what to send.
-import { BOUGHT, GROWS, LETTERS, NEVER, OTHER_CHARACTER, PLACES } from "./save-map.js";
+import { BOUGHT, CHEAT_FLAG, GROWS, LETTERS, NEVER, OTHER_CHARACTER, PLACES } from "./save-map.js";
 
 const steps = (path) =>
     String(path)
@@ -25,7 +25,7 @@ export function plain(raw) {
     return "nullValue" in raw ? null : Object.values(raw)[0];
 }
 /** The other way round. A list inside something becomes the game's numbered map, as the server takes no list in a list. */
-function rawOf(value, inside = true) {
+export function rawOf(value, inside = true) {
     if (typeof value === "number")
         return Number.isSafeInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
     if (typeof value === "string") return { stringValue: value };
@@ -48,7 +48,7 @@ function patched(raw, [step, ...rest], value) {
     const { fields } = raw.mapValue;
     return { mapValue: { fields: { ...fields, [step]: patched(fields[step], rest, value) } } };
 }
-const isJson = (raw) => /^\s*[[{]/.test(raw?.stringValue ?? "");
+export const isJson = (raw) => /^\s*[[{]/.test(raw?.stringValue ?? "");
 const at = (data, way) => way.reduce((value, step) => value?.[step], data);
 function put(data, way, value) {
     if (!way.length) return value;
@@ -139,7 +139,7 @@ export function openDraft(read, kept = {}) {
     for (let [path, { from, to, raw, paid }] of Object.entries(kept)) {
         const [key, ...way] = steps(path);
         // A restored key, over a save that may have got a pack since it was put in.
-        if (key in save.fields && (raw || path === "BundlesReceived")) ({ to, raw } = overNow(key, raw ?? { stringValue: JSON.stringify(to) }));
+        if (key in save.fields && (raw || path === "BundlesReceived")) ({ to, raw } = overNow(save.fields, key, raw ?? { stringValue: JSON.stringify(to) }));
         const now = at(original(key), way);
         if (path === "GemsOwned") {
             // Kept by an editor that didn't note the paid gems yet: a restored balance, or a typed one the save's has
@@ -279,9 +279,9 @@ function withLeaf(raw, [step, ...rest], leaf) {
     const { fields } = raw.mapValue;
     return { mapValue: { fields: { ...fields, [step]: withLeaf(fields[step], rest, leaf) } } };
 }
-const rawAt = (raw, way) => way.reduce((at, step) => at?.arrayValue?.values[step] ?? at?.mapValue?.fields[step], raw);
+const rawAt = (raw, way) => way.reduce((at, step) => at?.arrayValue?.values?.[step] ?? at?.mapValue?.fields[step], raw);
 /** How many paid gems a save has been given. */
-const paidGems = (fields) => Number(plain(fields.ServerGemsReceived));
+export const paidGems = (fields) => Number(plain(fields.ServerGemsReceived));
 const paidSince = (paid) => Math.max(0, paidGems(save.fields) - paid) || 0;
 /** What the save got since an older one (`had`, from restore): the packs' codes, bought or only unlocked, and the paid gems. */
 export const gotSince = ({ packs, paid }) => ({
@@ -289,29 +289,40 @@ export const gotSince = ({ packs, paid }) => ({
     gems: paidSince(paid),
 });
 /**
- * An older save's `raw` value of a whole key, with what never goes back taken from the save as it is now: the game's own
+ * An older save's `raw` value of a whole key, with what never goes back taken from the save as it is now (`fields`): the game's own
  * marks, the counts of real purchases, and the packs received. The game gives a pack its server marked as bought again
  * when the save doesn't have it as received (N.js, SERVER_ITEM_BUNDLE), so that list only ever adds up. That keeps packs
  * that were only unlocked too: a pack without the server's mark is very likely one, but that every purchase, also an old
  * one, has a mark isn't proven, and taking a bought pack away can't be made good.
  */
-function overNow(key, raw) {
-    const now = save.fields[key];
+export function overNow(fields, key, raw) {
+    const now = fields[key];
     // A list the game made longer since keeps its new places.
     if (key === "OptLacc" && now.arrayValue && raw.arrayValue)
         raw = { arrayValue: { values: [...raw.arrayValue.values, ...now.arrayValue.values.slice(raw.arrayValue.values.length)] } };
-    for (const path of [...NEVER, ...BOUGHT]) {
+    for (const path of [...NEVER, ...BOUGHT, CHEAT_FLAG]) {
         const [own, ...way] = steps(path);
         const leaf = own === key ? rawAt(now, way) : undefined;
         if (leaf !== undefined && rawAt(raw, way) !== undefined) raw = withLeaf(raw, way, leaf);
     }
     let to = valueIn(raw);
     if (key === "BundlesReceived") {
-        const packs = Object.entries(original(key)).filter(([code, n]) => Number(n) > Number(to[code] ?? 0));
+        const packs = Object.entries(valueIn(now)).filter(([code, n]) => Number(n) > Number(to[code] ?? 0));
         to = { ...to, ...Object.fromEntries(packs) };
         raw = isJson(now) ? { stringValue: JSON.stringify(to) } : rawOf(to);
     }
     return { to, raw: isJson(now) ? undefined : raw };
+}
+const kindOf = (raw) => Object.keys(raw)[0]?.replace(/^(integer|double)Value$/, "number");
+/** Whether another save's raw value can stand in for `now`: both there, of the same kind, and readable. */
+export function fits(now, other) {
+    if (!now || !other || typeof other !== "object" || isJson(now) !== isJson(other) || kindOf(now) !== kindOf(other)) return false;
+    try {
+        valueIn(other);
+        return true;
+    } catch {
+        return false;
+    }
 }
 /**
  * A backup's values over the save: each key as the backup has it, except what is never written (`never(key)`) and what
@@ -322,17 +333,15 @@ function overNow(key, raw) {
 export function restore(fields, never) {
     const keys = [];
     const parts = [];
-    const received = fields.BundlesReceived ? (valueIn(fields.BundlesReceived) ?? {}) : {};
+    const received = fits(save.fields.BundlesReceived, fields.BundlesReceived) ? valueIn(fields.BundlesReceived) : {};
     const had = { packs: Object.entries(received).flatMap(([code, n]) => (Number(n) === 1 ? [code] : [])), paid: paidGems(fields) };
     for (const [key, backup] of Object.entries(fields)) {
         if (never(key)) continue;
-        const json = isJson(save.fields[key]);
-        const kind = (raw) => Object.keys(raw)[0]?.replace(/^(integer|double)Value$/, "number");
-        if (!(key in save.fields) || !backup || typeof backup !== "object" || json !== isJson(backup) || kind(backup) !== kind(save.fields[key]) || (key === "GemsOwned" && !(had.paid >= 0))) {
+        if (!fits(save.fields[key], backup) || (key === "GemsOwned" && !(had.paid >= 0))) {
             parts.push(key);
             continue;
         }
-        let { to, raw } = overNow(key, backup);
+        let { to, raw } = overNow(save.fields, key, backup);
         if (key === "GemsOwned" && paidSince(had.paid)) raw = rawOf((to += paidSince(had.paid)));
         for (const path of Object.keys(changes)) if (steps(path)[0] === key) delete changes[path];
         delete current[key];
@@ -378,7 +387,7 @@ export const boughtPack = (code) => /^b[aiou]n_\w$/.test(code) && Number(plain(s
 const AMOUNTS = /^(ItemQTY_\d+|ChestQuantity|EquipQTY_\d+)$/;
 // Lists the game keeps gaps in: Holes[9] holds its later slots empty until their features open.
 const GAPS = new Set(["Holes"]);
-const valueIn = (raw) => (isJson(raw) ? JSON.parse(raw.stringValue) : plain(raw));
+export const valueIn = (raw) => (isJson(raw) ? JSON.parse(raw.stringValue) : plain(raw));
 /** Each broken place in one key's value, with what a player is told about it. */
 function problemsIn(key, value) {
     const found = new Map();
