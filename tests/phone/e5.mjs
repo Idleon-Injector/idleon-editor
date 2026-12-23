@@ -28,6 +28,27 @@ ok("the game's mark stays", f.OptLacc === undefined || f.OptLacc.arrayValue.valu
 // Remove it from the list of changes.
 await page.locator("#screen .row", { hasText: "Backup from" }).locator(".row__act--remove").tap(); await wait(800);
 ok("removed: nothing to save", !(await page.evaluate(async () => (await import("/store.js")).hasChanges())));
+// A backup from before a pack and 500 paid gems: both stay, and the line says so.
+await page.evaluate(async () => {
+    const st = await import("/store.js"); const b = await import("/backups.js");
+    const old = structuredClone(st.save);
+    old.savedAt = "2025-12-01T00:00:00.000001Z";
+    const had = JSON.parse(old.fields.BundlesReceived.stringValue);
+    delete had.bon_c;
+    old.fields.BundlesReceived = { stringValue: JSON.stringify(had) };
+    old.fields.ServerGemsReceived = { integerValue: String(Number(Object.values(old.fields.ServerGemsReceived)[0]) - 500) };
+    old.fields.GemsOwned = { integerValue: "100" };
+    old.fields.GoneSince = { integerValue: "1" };
+    await b.keepBackup(old);
+});
+await page.evaluate(() => (location.hash = "#/")); await wait(500);
+await page.evaluate(() => (location.hash = "#/backups")); await wait(900);
+await rows.nth(0).locator("button", { hasText: "Restore" }).tap(); await wait(1200); await shot("bk-bought");
+ok("says what it left out", (await text("#screen")).includes("Kept: newer packs without their gifts, bought gems. Left out: 1 part."), await text("#screen"));
+const bought = await page.evaluate(async () => (await import("/store.js")).fieldsToWrite());
+ok("the pack stays", bought.BundlesReceived === undefined, JSON.stringify(bought.BundlesReceived));
+ok("the paid gems stay", bought.GemsOwned?.integerValue === "600", JSON.stringify(bought.GemsOwned));
+await page.locator("#screen .row", { hasText: "Backup from" }).locator(".row__act--remove").tap(); await wait(800);
 // Import: not a backup, another account, then a good one.
 await page.evaluate(() => (location.hash = "#/backups")); await wait(900);
 const input = page.locator('#screen input[type="file"]');

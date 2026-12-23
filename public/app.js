@@ -315,8 +315,8 @@ async function backupsScreen(isHere) {
     // A backup goes back in as changes: one line on the list of changes, saved (and backed up first) like any other.
     const putIn = async (backup, title, from) => {
         try {
-            const changes = await restoreBackup(backup, title);
-            if (!changes) return tell("Same as your save now.", from);
+            const { count, note } = await restoreBackup(backup, title);
+            if (!count) return tell(note ? `Nothing to put back. ${note}` : "Same as your save now.", from);
             go("changes");
         } catch (error) {
             tell(error.message, from);
@@ -535,7 +535,7 @@ function otherRow(other) {
         h(
             "div.row__main",
             {},
-            h("span.row__names", {}, h("span.row__title", {}, other.title), h("span.row__sub", {}, who ? names()[Number(who)] : "")),
+            h("span.row__names", {}, h("span.row__title", {}, other.title), h("span.row__sub", {}, other.note ?? (who ? names()[Number(who)] : ""))),
             h("span.row__value.is-changed", {}, h("b", {}, other.sub)),
         ),
         act,

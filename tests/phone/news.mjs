@@ -42,12 +42,15 @@ ok("newest day says New", (await page.locator(".news-day .band .news-new").count
 ok("bold day summary", (await text(".news-sum")) === NEWS[0].title);
 const places = [...new Set(NEWS[0].lines.map((l) => l.split(": ")[0]))];
 ok("each place named once", JSON.stringify(await page.locator(".news-day h3").allInnerTexts()) === JSON.stringify(places), await page.locator(".news-day h3").allInnerTexts());
-const shown = await page.locator(".news-day li:visible").count();
-const more = page.locator(".news-more");
-ok(`about 6 lines open (${shown}), the rest under "N more"`, shown <= 6 && shown >= 4 && (await more.innerText()).trim() === `${NEWS[0].lines.length - shown} more`, await more.innerText());
-const firstY = (await page.locator(".news-day .news-place").first().boundingBox()).y;
-await more.tap(); await wait(300);
-ok("N more opens the rest, button gone, nothing above moves", (await page.locator(".news-day li:visible").count()) === NEWS[0].lines.length && (await more.count()) === 0 && (await page.locator(".news-day .news-place").first().boundingBox()).y === firstY);
+// A short newest day shows whole; only a long one has a rest to open.
+if (NEWS[0].lines.length > 6) {
+    const shown = await page.locator(".news-day li:visible").count();
+    const more = page.locator(".news-more");
+    ok(`about 6 lines open (${shown}), the rest under "N more"`, shown <= 6 && shown >= 4 && (await more.innerText()).trim() === `${NEWS[0].lines.length - shown} more`, await more.innerText());
+    const firstY = (await page.locator(".news-day .news-place").first().boundingBox()).y;
+    await more.tap(); await wait(300);
+    ok("N more opens the rest, button gone, nothing above moves", (await page.locator(".news-day li:visible").count()) === NEWS[0].lines.length && (await more.count()) === 0 && (await page.locator(".news-day .news-place").first().boundingBox()).y === firstY);
+} else ok("a short day shows whole", (await page.locator(".news-day li:visible").count()) === NEWS[0].lines.length && (await page.locator(".news-more").count()) === 0);
 const folds = page.locator(".news-fold .row__main");
 ok("older days folded under Earlier", (await text("section.panel:last-of-type .band")) === "Earlier" && (await folds.count()) === NEWS.length - 1 && (await page.locator(".news-in:visible").count()) === 0);
 await folds.first().tap(); await wait(300);

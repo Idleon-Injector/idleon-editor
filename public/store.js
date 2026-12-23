@@ -13,6 +13,7 @@ import {
     restore,
     withoutChanges,
 } from "./draft.js";
+import packGifts from "./game/packs.js";
 import { neverWritten } from "./idleon.js";
 import { pages } from "./pages.js";
 
@@ -373,20 +374,29 @@ export const set = (lines, to, bulk) =>
 export const takeBack = (lines) => set(lines, base);
 /**
  * Puts a backup (from this phone or a file) in as changes: one entry on the list of changes, saved like any other.
- * Resolves to how many of the save's keys it changes.
+ * Resolves to how many of the save's keys it changes, and the player's line on what it left out ("" for nothing).
  */
 export const restoreBackup = (backup, title) =>
     inTurn(async () => {
         if (backup?.save?.uid !== save.uid || !backup.save.fields || typeof backup.save.fields !== "object")
             throw new Error("This backup is from another account.");
-        const paths = restore(backup.save.fields, neverWritten);
+        const { keys: paths, ...left } = restore(backup.save.fields, neverWritten);
+        const note = leftOut(left);
         // What was changed before in those parts gave way to the backup.
         for (const [key, mark] of Object.entries(marks)) if (!mark.paths.some((path) => path in draftChanges())) delete marks[key];
-        if (paths.length) others[`backup-${backup.at}`] = { page: "backups", title, sub: plural(paths.length), paths };
+        if (paths.length) others[`backup-${backup.at}`] = { page: "backups", title, sub: plural(paths.length), note, paths };
         staleOthers(new Set());
         await finish();
-        return paths.length;
+        return { count: paths.length, note };
     });
+/* What the player got since the backup stays, except a pack's one-time items: the backup is from before them. */
+const leftOut = ({ packs, gems, parts }) => {
+    const gifts = packs.some((code) => packGifts[code]?.gives.length || packGifts[code]?.adds.length);
+    const stays = [packs.length && `newer packs${gifts ? " without their gifts" : ""}`, gems && "bought gems"].filter(Boolean);
+    return [stays.length && `Kept: ${stays.join(", ")}.`, parts.length && `Left out: ${parts.length} part${parts.length === 1 ? "" : "s"}.`]
+        .filter(Boolean)
+        .join(" ");
+};
 const plural = (n) => `${n} part${n === 1 ? "" : "s"} of the save`;
 export const copyChanges = (lines) => lines.map((line) => [line, now(line), bulkOf(line)]);
 export async function putBack(copies) {

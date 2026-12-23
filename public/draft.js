@@ -1,7 +1,7 @@
 // What the player changed but hasn't saved yet: values by their place in the save ("StampLv[0][3]"), over the save as it
 // was read. The pages ask by the game's own path ("StampLevel[0][3]"); save-map.js says where that lives. Nothing here
 // talks to a server; `fieldsToWrite` gives what to send.
-import { GROWS, LETTERS, NEVER, OTHER_CHARACTER, PLACES } from "./save-map.js";
+import { BOUGHT, GROWS, LETTERS, NEVER, OTHER_CHARACTER, PLACES } from "./save-map.js";
 
 const steps = (path) =>
     String(path)
@@ -132,8 +132,11 @@ export function openDraft(read, kept = {}) {
     originals = {};
     current = {};
     changes = {};
-    for (const [path, { from, to, raw }] of Object.entries(kept)) {
+    for (let [path, { from, to, raw, paid }] of Object.entries(kept)) {
         const [key, ...way] = steps(path);
+        // A restored key, over a save that may have got a pack or paid gems since it was put in.
+        if (key in save.fields && (raw || path === "BundlesReceived"))
+            ({ to, raw, paid } = overNow(key, raw ?? { stringValue: JSON.stringify(to) }, paid));
         const now = at(original(key), way);
         const holder = at(original(key), way.slice(0, -1));
         // Its place is gone: the game rebuilt that part since.
@@ -147,7 +150,7 @@ export function openDraft(read, kept = {}) {
         if (LETTERS.has(path)) next = merge([...String(from)], [...String(to)], [...String(now)]).join("");
         // A restored key (it has its raw value) goes back whole, in its order.
         else if (!raw && isNames(now) && isNames(from) && isNames(to)) next = merge(from, to, now);
-        if (!(raw ? same(now, next, false) : sameAt(path, now, next))) changes[path] = { from: now, to: next, ...(raw && { raw }) };
+        if (!(raw ? same(now, next, false) : sameAt(path, now, next))) changes[path] = { from: now, to: next, ...(raw && { raw }), ...(paid >= 0 && { paid }) };
     }
 }
 export const draftChanges = () => changes;
@@ -260,32 +263,65 @@ function withLeaf(raw, [step, ...rest], leaf) {
     return { mapValue: { fields: { ...fields, [step]: withLeaf(fields[step], rest, leaf) } } };
 }
 const rawAt = (raw, way) => way.reduce((at, step) => at?.arrayValue?.values[step] ?? at?.mapValue?.fields[step], raw);
+const paidGems = (fields) => Number(plain(fields.ServerGemsReceived));
 /**
- * A backup's values over the save: each key as the backup has it, except what is never written (`never(key)`, and the
- * game's own marks inside a key, which keep the save's), and the packs received, which only ever add up. Gives the
- * keys it changed. Changes made before to those keys give way to it.
+ * An older save's `raw` value of a whole key, with what never goes back taken from the save as it is now: the game's own
+ * marks, the counts of real purchases, and the packs received. The game gives a pack its server marked as bought again
+ * when the save doesn't have it as received (N.js, SERVER_ITEM_BUNDLE), so that list only ever adds up. The gem balance
+ * gets the gems paid for since: `paid` is how many the older save had been given.
+ */
+function overNow(key, raw, paid) {
+    const now = save.fields[key];
+    // A list the game made longer since keeps its new places.
+    if (key === "OptLacc" && now.arrayValue && raw.arrayValue)
+        raw = { arrayValue: { values: [...raw.arrayValue.values, ...now.arrayValue.values.slice(raw.arrayValue.values.length)] } };
+    for (const path of [...NEVER, ...BOUGHT]) {
+        const [own, ...way] = steps(path);
+        const leaf = own === key ? rawAt(now, way) : undefined;
+        if (leaf !== undefined && rawAt(raw, way) !== undefined) raw = withLeaf(raw, way, leaf);
+    }
+    let to = valueIn(raw);
+    let packs = [];
+    if (key === "BundlesReceived") {
+        packs = Object.entries(original(key)).filter(([code, n]) => Number(n) > Number(to[code] ?? 0));
+        to = { ...to, ...Object.fromEntries(packs) };
+        raw = isJson(now) ? { stringValue: JSON.stringify(to) } : rawOf(to);
+    }
+    const gems = key === "GemsOwned" ? paidGems(save.fields) - paid : 0;
+    if (gems > 0) {
+        to += gems;
+        raw = rawOf(to);
+        paid += gems;
+    }
+    return { to, raw: isJson(now) ? undefined : raw, paid: key === "GemsOwned" ? paid : undefined, packs: packs.map(([code]) => code), gems: Math.max(0, gems || 0) };
+}
+/**
+ * A backup's values over the save: each key as the backup has it, except what is never written (`never(key)`) and what
+ * only ever goes forward (overNow). Changes made before to those keys give way to it. Gives the `keys` it changed and
+ * what it left out: the `packs` and paid `gems` the save got since, and the `parts` that don't fit the save.
  */
 export function restore(fields, never) {
     const keys = [];
+    const left = { packs: [], gems: 0, parts: [] };
     for (const [key, backup] of Object.entries(fields)) {
-        if (never(key) || !(key in save.fields) || !backup || typeof backup !== "object") continue;
+        if (never(key)) continue;
         const json = isJson(save.fields[key]);
         const kind = (raw) => Object.keys(raw)[0]?.replace(/^(integer|double)Value$/, "number");
-        if (json !== isJson(backup) || kind(backup) !== kind(save.fields[key])) continue;
-        let raw = backup;
-        for (const path of NEVER) {
-            const [own, ...way] = steps(path);
-            if (own === key && rawAt(raw, way) !== undefined) raw = withLeaf(raw, way, rawAt(save.fields[key], way));
+        if (!(key in save.fields) || !backup || typeof backup !== "object" || json !== isJson(backup) || kind(backup) !== kind(save.fields[key])) {
+            left.parts.push(key);
+            continue;
         }
-        let to = json ? JSON.parse(raw.stringValue) : plain(raw);
+        const { to, raw, paid, packs, gems } = overNow(key, backup, paidGems(fields));
+        left.packs.push(...packs);
+        left.gems += gems;
         for (const path of Object.keys(changes)) if (steps(path)[0] === key) delete changes[path];
         delete current[key];
         // By place, also a list of names: the chest's names go back with its amounts, slot by slot.
         if (same(to, original(key), false)) continue;
-        changes[key] = { from: original(key), to, ...(raw && !json && { raw }) };
+        changes[key] = { from: original(key), to, ...(raw && { raw }), ...(paid >= 0 && { paid }) };
         keys.push(key);
     }
-    return keys;
+    return { keys, ...left };
 }
 /** Gives a way back to the draft as it is now: a change of many values that fails part way puts them all back. */
 export function snapshot() {
