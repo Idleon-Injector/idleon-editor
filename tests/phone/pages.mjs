@@ -48,6 +48,7 @@ const linePass = async ({ id, whos, pass }) => {
     const st = await import("/store.js");
     const entry = (await import("/pages.js")).pages.find((p) => p.id === id);
     const out = { fails: [], lines: 0, set: 0 };
+    let moved = new Map();
     // A switch or row the page shows greyed out or hidden can't be changed by a player, so the test leaves it too.
     const locked = (node) => !node || node.hidden || node.disabled || node.matches(".is-closed") || Boolean(node.closest(".press-side__one [hidden]")) || Boolean(node.querySelector?.("input:disabled, button.row__main:disabled"));
     const targetOf = (line) => {
@@ -78,6 +79,7 @@ const linePass = async ({ id, whos, pass }) => {
         }
         if (page.error) out.fails.push({ what: `load (character ${who}): ${page.error.message ?? page.error}` });
         const targets = new Map();
+        moved = targets;
         for (const line of page.lines) {
             out.lines++;
             let to;
@@ -98,6 +100,9 @@ const linePass = async ({ id, whos, pass }) => {
         }
     }
     out.sent = Object.keys(st.fieldsToWrite());
+    // A line that shows its new value while the save keeps the old one: the page never wrote it.
+    if (pass === "+1")
+        for (const line of st.openPage()?.lines ?? []) if (moved.has(line) && line.now() === moved.get(line) && !st.isChanged(line)) out.fails.push({ line: line.key, what: "shows the new value, but the save didn't change" });
     out.paths = Object.keys((await import("/draft.js")).draftChanges());
     return out;
 };

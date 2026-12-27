@@ -547,7 +547,7 @@ h1 {
 .row--plain.is-changed .row__names {
     padding-right: 34px;
 }
-.row--plain .row__act--none {
+.row .row__act--none {
     display: none;
 }
 /* In the bar's hands now. */
@@ -2521,6 +2521,7 @@ a.btn {
     justify-content: space-between;
     width: 100%;
 }
+.tray .cell.pick::after,
 .press-side .cell.pick::after {
     content: "";
     align-self: center;
@@ -2660,6 +2661,10 @@ a.btn {
 .press-side .number:not(:focus-within) .editor__suffixes {
     display: none;
 }
+/* They go a moment after it is left: the sheet would shrink under the thumb, and the press on Undo or a switch miss. */
+.press-side .editor__suffixes {
+    transition: display 300ms allow-discrete;
+}
 .press-head__name {
     font-size: 1.25rem;
     font-weight: 650;
@@ -2707,6 +2712,29 @@ a.btn {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+}
+/* One that brings the thing's own head: the head, then what it does on a line of its own. */
+.press-line-of:has(> .press-line-of__info > .press-head) {
+    display: grid;
+    gap: 14px;
+    padding: 0;
+}
+.press-line-of:has(> .press-line-of__info > .press-head) > .press-line-of__controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.press-line-of__controls:has(> .press-values__label) {
+    padding-inline: var(--in);
+}
+.press-line-of__controls > .press-values__label {
+    padding: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--c-text-main);
+}
+.press-line-of__controls > .press-values__label + .toggle > span {
+    display: none;
 }
 .press-line-of__info {
     display: grid;

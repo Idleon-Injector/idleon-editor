@@ -50,6 +50,14 @@ if (await uses.count()) {
 }
 await unpress();
 
+// Undo straight from the field, as a thumb does it: the keys under the field go, and the press still lands.
+await go("traps"); await press("Froge"); await one.locator(".field__input").first().fill("5"); await wait(500); await side.locator(".editor__undo").tap(); await wait(800);
+ok("Undo works while a number is being typed", (await one.locator(".field__input").first().inputValue()).replace(",", "") === "2000", await one.locator(".field__input").first().inputValue());
+await unpress();
+await go("3d-printer"); await press("Copper Ore"); await one.locator(".field__input").first().fill("1234"); await wait(500);
+ok("a printer amount is a change", (await list()).includes("1,234"));
+await page.locator("#screen .row__act--remove:visible").last().tap(); await wait(600);
+
 // The farm: a crop planted, grown and cleared.
 await go("farming"); await press("Plot 1"); await shot("held-plot");
 await side.locator(".cell.pick").first().tap(); await wait(400); await page.locator(".sheet .entry").nth(1).tap(); await wait(900);

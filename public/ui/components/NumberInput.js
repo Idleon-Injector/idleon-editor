@@ -44,6 +44,7 @@ export const fieldOf = (line, target, disabled) => {
 export const NumberInput = ({ value, mode = "int", formatter, cap = null, disabled = false, oninput = null, ...props }) => {
     const shown = h("span.cell__value");
     const el = h("button.cell", { type: "button" }, shown);
+    let at = el; // what stands in the row, whose own code hears the Enter
     const line = addLine(el, {
         kind: "number",
         title: () => rowWords(el).title || labelOf(el, resolveValue(props["aria-label"])),
@@ -64,7 +65,7 @@ export const NumberInput = ({ value, mode = "int", formatter, cap = null, disabl
                 await untilDone(() => {
                     setNumberInputValue(value, next === null ? "" : String(next));
                     oninput?.({ target: { value: value.val } });
-                    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+                    at.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
                 });
             } catch (error) {
                 value.val = before;
@@ -73,7 +74,7 @@ export const NumberInput = ({ value, mode = "int", formatter, cap = null, disabl
         },
     });
     const target = lineTarget(line);
-    if (inside.thing) return fieldOf(line, target, disabled);
+    if (inside.thing) return (at = fieldOf(line, target, disabled));
     rowTargets.set(el, target);
     el.addEventListener("click", () => edit(target, el));
     whenChanged(() => {
