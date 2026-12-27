@@ -41,7 +41,7 @@ await shot("safety-changes");
 // The first save on this phone offers a copy; Download gives one.
 const big = page.locator(".btn--main:visible");
 await big.tap(); await wait(900);
-ok("first save offers a copy", (await text("#screen")).includes("First save on this phone."));
+ok("first save offers a copy", (await text("#screen")).includes("First save here."));
 await shot("safety-first");
 const download = page.waitForEvent("download", { timeout: 3000 }).catch(() => null);
 await page.locator("#screen button", { hasText: "Download a copy first" }).tap();
@@ -70,7 +70,7 @@ ok("saves", (await text("#screen")).includes("Saved") && s.g.patches.length === 
 await page.evaluate(() => (location.hash = "#/player-levels")); await wait(1500);
 await level(2999); await wait(300);
 await page.evaluate(() => (location.hash = "#/save")); await wait(900);
-ok("no offer once a backup is here", !(await text("#screen")).includes("First save on this phone."));
+ok("no offer once a backup is here", !(await text("#screen")).includes("First save here."));
 
 // A broken value is refused with what it is.
 await page.evaluate(async () => {

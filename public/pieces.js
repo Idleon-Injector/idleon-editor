@@ -69,12 +69,15 @@ export function icon(name, cls = "") {
     return box;
 }
 
+// One formatter for each: making them is slow, and a page shows hundreds of numbers.
+const formats = [0, 1, 2, 3].map((digits) => new Intl.NumberFormat("en-US", { maximumFractionDigits: digits }));
+export const inFull = (value, digits) => formats[digits].format(value);
 /** A number as a row shows it: in full while it fits, then the game's short way ("12.3M"). Nothing set is a dash. */
 export const number = (value) => {
     if (value === null || value === undefined || Number.isNaN(value)) return "\u2013";
     // Past a thousand the parts of one say nothing (1,999,120, not 1,999,120.17).
     if (Math.abs(value) >= 1e7) return formatNumber(value);
-    return value.toLocaleString("en-US", { maximumFractionDigits: Math.abs(value) < 1000 ? 2 : 0 });
+    return inFull(value, Math.abs(value) < 1000 ? 2 : 0);
 };
 export const plural = (count, one, many = `${one}s`) => `${number(count)} ${count === 1 ? one : many}`;
 

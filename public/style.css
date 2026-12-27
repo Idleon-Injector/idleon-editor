@@ -1554,6 +1554,9 @@ a.btn {
 .panel.rows {
     margin-top: 16px;
 }
+.panel.rows > .entry {
+    padding-inline: var(--in);
+}
 .small:empty {
     display: none;
 }
@@ -2189,7 +2192,7 @@ a.btn {
 }
 
 .promo {
-    margin: 20px 6px 0;
+    margin: 20px var(--in) 0;
     font-size: 0.875rem;
     color: var(--c-text-muted);
     text-wrap: pretty;
@@ -2205,10 +2208,10 @@ a.btn {
     display: flex;
     align-items: center;
     gap: 10px;
-    width: calc(100% + 12px);
+    width: calc(100% + 2 * var(--in));
     min-height: 48px;
-    margin: 14px -6px 0;
-    padding: 0 12px 0 14px;
+    margin: 14px calc(-1 * var(--in)) 0;
+    padding: 0 12px 0 var(--in);
     border: 1px solid var(--c-border);
     border-radius: 12px;
     background: var(--c-bar);
@@ -2252,7 +2255,7 @@ a.btn {
 }
 /* A day: its short title, then each place once, small and dim, with its lines under it. */
 .news-sum {
-    padding: 16px 18px 4px;
+    padding: 16px var(--in) 4px;
     font-size: 1.0625rem;
     font-weight: 600;
     line-height: 1.35;
@@ -2263,7 +2266,7 @@ a.btn {
     padding: 4px 0 8px;
 }
 .news-place {
-    margin: 0 18px;
+    margin: 0 var(--in);
     padding: 14px 0;
 }
 .news-place + .news-place,
@@ -2290,9 +2293,9 @@ a.btn {
     display: flex;
     align-items: center;
     gap: 6px;
-    width: calc(100% - 36px);
+    width: calc(100% - 2 * var(--in));
     min-height: 48px;
-    margin: 0 18px;
+    margin: 0 var(--in);
     font-weight: 500;
     color: var(--c-text-muted);
 }
@@ -2857,8 +2860,56 @@ a.btn {
         border-radius: 11px;
         font-size: 0.9375rem;
     }
+    /* Back stands at the page's edge, away from what goes on. */
+    .dock .btn:first-child:not(:last-child) {
+        width: auto;
+        margin-left: 0;
+        padding-inline: 26px;
+    }
     .dock__go {
         display: none;
+    }
+    /* The list of places says the site's name and has Log out. */
+    #main .bar {
+        justify-content: flex-end;
+        height: 0;
+        margin: 0;
+        padding: 0;
+        overflow: visible;
+    }
+    .account {
+        padding-top: 0;
+    }
+    #main .bar .brand,
+    #main .bar .plain {
+        display: none;
+    }
+    /* The login and the steps of a save are one narrow column; without the list of places it stands in the middle. */
+    .quiet {
+        max-width: 460px;
+        min-height: 0;
+        padding: 0 var(--in);
+    }
+    .quiet__art {
+        place-items: center start;
+        padding: 16px 0 36px;
+    }
+    body:has(#places[hidden]) #main {
+        width: min(460px, 100vw - 2 * var(--pad));
+        margin-inline: auto;
+        padding-top: 7vh;
+    }
+    body:has(#places[hidden]) .dock {
+        left: calc(50% - min(230px, 50vw - var(--pad)));
+        width: min(460px, 100vw - 2 * var(--pad));
+    }
+    .sheet {
+        inset: 12vh 0 auto;
+        max-height: 76vh;
+        margin: 0 auto;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--c-border-strong);
+        border-radius: 18px;
     }
     /* The search always stands over the page, Save beside it. */
     .dock:not(:has(> .dock__line:last-child:not([hidden]))) {

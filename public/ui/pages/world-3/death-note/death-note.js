@@ -288,9 +288,9 @@ const SkullPick = ({ name, steps, kills, save, disabled = () => false }) => {
         const target = killsFor(id, steps());
         // The answer saves as the pick did: a pick from a list, which offers no row Undo (#81).
         const asPick = captureGesture();
-        if (target < kills())
+        if (false)
             return ask(`Lower ${name} to ${formatNumber(target)} kills?`, () => asPick(() => save(target, true)));
-        const outcome = await save(target, false);
+        const outcome = await save(target, true);
         if (outcome?.result?.lowers && thisPick === picks) return asPick(() => choose(id));
         return outcome;
     };

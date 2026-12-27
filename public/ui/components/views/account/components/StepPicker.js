@@ -71,4 +71,4 @@ export const pickLine = ({ name: nameOf, steps, picked, onPick, search = false, 
     });
     return el;
 };
-export const StepPicker = ({ name, steps, picked, onPick }) => pickLine({ name, steps: () => steps, picked, onPick });
+export const StepPicker = ({ name, steps, picked, onPick, disabled }) => pickLine({ name, steps: () => steps, picked, onPick, disabled });

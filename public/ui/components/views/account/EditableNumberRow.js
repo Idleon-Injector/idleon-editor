@@ -33,7 +33,7 @@ const numberOr = (raw) => {
 
 /**
  * A page's own lowest, for the bar: what its normalize makes of 0 (it may raise it), the bound it names when it refuses
- * 0 ("min 4", the injector's words for it), or 1 when it takes no 0 at all (a level).
+ * 0 ("min 4", the injector's words for it, or "Lowest is 1."), or 1 when it takes no 0 at all (a level).
  * ponytail: a guess from 0 alone; a page whose lowest is past 1 and that refuses 0 without naming it gets 1.
  */
 const lowestOf = (normalize) => {
@@ -41,7 +41,7 @@ const lowestOf = (normalize) => {
         const at = normalize("0");
         return at === null || at === undefined || Number.isNaN(Number(at)) ? 1 : Math.max(0, Number(at));
     } catch (error) {
-        return Number(/^min ([\d.]+)$/.exec(error.message)?.[1] ?? 0);
+        return Number(/^(?:min|Lowest is) ([\d.]*\d)/.exec(error.message)?.[1] ?? 0);
     }
 };
 

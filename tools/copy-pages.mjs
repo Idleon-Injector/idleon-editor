@@ -20,13 +20,17 @@ for (const name of readdirSync(OUT, { recursive: true })) {
 // The packs' names: the game keeps them only in its pictures, so the injector's list of them comes along.
 const names = git("show", `${commit}:src/cheats/constants.js`).match(/export const knownBundles = (\[[\s\S]*?\n\]);/)[1];
 writeFileSync(join(OUT, "bundle-names.js"), `// Copied by tools/copy-pages.mjs from the injector's src/cheats/constants.js.\nexport default ${names};\n`);
-// Words that are true in a running game but not here. A page that no longer has one stops the copy.
+// What is true in a running game but not here: words, and a question before a change that Undo takes back here. A page
+// that no longer has one stops the copy.
 const WORDS = {
     "pages/account/bundles/bundles.js": [
         ["Free up inventory space first, or items may be lost.", "Packs with items need free inventory slots."],
         // One the game's server marked as really paid for (draft.js).
         [`owned() ? "Owned" : "Not owned"`, `owned() ? (bundle.bought ? "Bought" : "Owned") : "Not owned"`],
     ],
+    // Adding XP as if a sushi was made is the game's own doing; its Knowledge XP is a field right above.
+    "pages/world-7/sushi-station/sushi.js": [["            AddXp(entry)", "            null"]],
+    "pages/world-3/death-note/death-note.js": [["if (target < kills())", "if (false)"], ["await save(target, false)", "await save(target, true)"]],
 };
 const seen = new Set();
 const copied = [];

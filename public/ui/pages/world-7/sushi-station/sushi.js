@@ -380,7 +380,7 @@ function SushiStation() {
                 write: save(xp),
                 failure: failures.of(`sushi:${index}`, "xp"),
             }),
-            AddXp(entry)
+            null
         );
     };
 

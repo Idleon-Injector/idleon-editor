@@ -138,7 +138,8 @@ export const PressSide = ({ press, list, name, rest, detail, on = () => true }) 
                 // Also one that comes later (an item put in a chest) redraws with the page.
                 const [nodes, updates] = capture(() => buildNodes(() => detail(id)));
                 one.append(...nodes);
-                one.updates = updates;
+                one.update = () => updates.forEach((update) => update());
+                one.update();
             } finally {
                 inside.thing = outer;
             }
@@ -158,6 +159,7 @@ export const PressSide = ({ press, list, name, rest, detail, on = () => true }) 
     let shown = null;
     const show = () => {
         const open = made.has(press.open.val) ? press.open.val : null;
+        if (open !== null && open !== shown) made.get(open).update();
         for (const [id, one] of made) one.hidden = id !== open;
         const isWide = wide.matches;
         press.sheet.val = !isWide;
@@ -197,7 +199,8 @@ export const PressSide = ({ press, list, name, rest, detail, on = () => true }) 
     }).observe(list);
     whenChanged(() => {
         build();
-        for (const one of made.values()) one.updates.forEach((update) => update());
+        // A page can hold a thousand fields: only the pressed thing's follow, the others when they are pressed.
+        made.get(press.open.val)?.update();
         for (const { node } of press.tiles.values()) {
             node.tabIndex = 0;
             tidyNote(node);

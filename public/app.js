@@ -417,7 +417,7 @@ async function backupsScreen(isHere) {
             "header.top.top--plain",
             {},
             h("h1", {}, "Backups"),
-            h("p", {}, "Your save as it was before each change. The first and the last five stay on this phone."),
+            h("p", {}, "Your save as it was before each change. The first and the last five stay here."),
         ),
         h("div.panel", {}, h(list.length ? "div.rows" : "div", {}, list.length ? list : empty(failed ? "This browser can't keep backups." : "None yet."))),
         h("div.panel", {}, h("div.rows", {}, importRow, file)),
@@ -820,7 +820,7 @@ function saveScreen() {
             const offer = h(
                 "p.small.first-copy",
                 {},
-                "First save on this phone. ",
+                "First save here. ",
                 h("button.plain", { type: "button", onclick: () => (download({ at: Date.now(), save }), offer.replaceChildren("Copy downloaded.")) }, "Download a copy first"),
             );
             list.after(offer);

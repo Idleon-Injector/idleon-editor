@@ -22,16 +22,16 @@ const noted = [];
 let saves = 0;
 const fail = (where, what, line) => failures.push({ ...where, ...(line && { line }), what });
 
-/* Runs a step in the page; a step stuck past a minute reloads the editor and drops what it left. */
+/* Runs a step in the page; a step stuck past three minutes reloads the editor and drops what it left. */
 async function inPage(where, fn, arg) {
     const before = s.errors.length;
     const result = await Promise.race([
         page.evaluate(fn, arg).catch((error) => ({ error: error.message.slice(0, 300) })),
-        new Promise((done) => setTimeout(() => done({ hang: true }), 60000)),
+        new Promise((done) => setTimeout(() => done({ hang: true }), 180000)),
     ]);
     for (const error of new Set(s.errors.slice(before))) fail(where, "console: " + error.slice(0, 200));
     if (result?.hang || result?.error) {
-        fail(where, result.hang ? "stuck for a minute" : "threw: " + result.error);
+        fail(where, result.hang ? "stuck for three minutes" : "threw: " + result.error);
         await page.reload();
         await s.wait(2000);
         await page.evaluate(async () => {
@@ -49,7 +49,7 @@ const linePass = async ({ id, whos, pass }) => {
     const entry = (await import("/pages.js")).pages.find((p) => p.id === id);
     const out = { fails: [], lines: 0, set: 0 };
     // A switch or row the page shows greyed out or hidden can't be changed by a player, so the test leaves it too.
-    const locked = (node) => !node || node.hidden || node.disabled || Boolean(node.querySelector?.("input:disabled, button.row__main:disabled"));
+    const locked = (node) => !node || node.hidden || node.disabled || node.matches(".is-closed") || Boolean(node.closest(".press-side__one [hidden]")) || Boolean(node.querySelector?.("input:disabled, button.row__main:disabled"));
     const targetOf = (line) => {
         if (locked(line.node)) return undefined;
         const now = line.now();

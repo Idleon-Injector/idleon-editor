@@ -1,7 +1,7 @@
 // A number to change: − and + around the field, Max beside it, and for big numbers a press for the thousands behind the
 // digits. The bar's editor has one, and each number of a pressed thing its own (PressPage.js).
 import { copyChanges, now, putBack, set } from "./store.js";
-import { h, icon, number, read } from "./pieces.js";
+import { h, icon, inFull, number, read } from "./pieces.js";
 import { formatNumber, formattedStep, noCommas, parseNumber } from "./ui/utils/numberFormat.js";
 
 /** While a pressed thing's side is built: what holds it. Its numbers and picks then stand in it, not in the bar. */
@@ -104,7 +104,7 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
         const { value } = look;
         const isPlain = Math.abs(value) < 1e15;
         // To read with commas and without a long tail; to type in as it is.
-        const plain = document.activeElement === input ? String(value) : value?.toLocaleString("en-US", { maximumFractionDigits: Math.abs(value) < 1e6 ? 3 : 0 });
+        const plain = document.activeElement === input ? String(value) : value == null ? "" : inFull(value, Math.abs(value) < 1e6 ? 3 : 0);
         input.value = !look.same || value === null ? "" : isPlain ? plain : formatNumber(value);
         input.placeholder = look.same ? "" : look.now;
         size();

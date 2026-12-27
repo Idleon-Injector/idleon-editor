@@ -98,6 +98,7 @@ export const FarmField = () => {
                         steps: STEPS.map((label, value) => ({ value, label })),
                         picked: () => (isBare(p) ? null : beds[p].val.stage),
                         onPick: (stage) => setStage(p, stage),
+                        disabled: () => isBare(p),
                     }),
                 ),
                 PressAmount({
