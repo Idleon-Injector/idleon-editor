@@ -163,8 +163,9 @@ for (const entry of entries) {
         const seen = new Set();
         return all.flatMap((tool, i) => {
             const label = tool.textContent.trim();
-            const once = tool.closest(".row") ? `row|${label}` : `tray|${i}`;
-            if (tool.hidden || seen.has(once)) return [];
+            const once = tool.closest(".row, .press-side__one") ? `row|${label}` : `tray|${i}`;
+            // A field's own Max and its thousands are the lines' business above.
+            if (tool.hidden || tool.closest(".number") || seen.has(once)) return [];
             seen.add(once);
             return [{ i, label }];
         });
@@ -186,7 +187,7 @@ for (const entry of entries) {
         }, i);
         if (!pressed || pressed.skipped) continue;
         // Set all and its kin ask for the number in the bar under the thumb: the test types 1, or picks the first step.
-        if (pressed.asks === "number") await page.locator(".field__input").fill("1");
+        if (pressed.asks === "number") await page.locator(".editor .field__input").fill("1");
         if (pressed.asks === "pick") await page.locator('.editor__steps button[aria-checked="false"]').first().click().catch(() => {});
         if (pressed.asks === "sheet") await page.locator("dialog.sheet[open] .sheet__list button").first().click().catch(() => {});
         if (pressed.asks) {

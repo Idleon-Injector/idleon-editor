@@ -65,9 +65,16 @@ export async function start({ loggedIn = true, names = ["SchiKrom1", "SchiKrom2"
     const shot = (name) => page.screenshot({ path: `e-${name}.png` });
     const wait = (ms) => page.waitForTimeout(ms);
     const row = (title) => page.locator("#pages .row:visible", { hasText: title }).first();
+    // A page's names, and what the pressed one shows: its number (the one under a word), its switch, its buttons.
+    const tile = (name) => page.locator("#pages .press-tile:visible", { has: page.locator(".press-tile__name", { hasText: name }) }).first();
+    const side = page.locator(".press-side:visible");
+    const one = page.locator(".press-side__one:visible");
+    const press = async (name) => { await tile(name).tap(); await wait(300); };
+    const field = (word) => (word ? one.locator(".press-number", { has: page.locator(".press-field__word", { hasText: word }) }).last() : one).locator(".field__input").first();
+    const unpress = async () => { if (await side.count()) await side.getByRole("button", { name: "Close", exact: true }).tap(); await wait(250); };
     const text = (sel) => page.locator(sel).innerText();
     let bad = 0;
     const ok = (name, pass, more = "") => { if (!pass) bad++; console.log(pass ? "PASS" : "FAIL", name, pass ? "" : more); };
     const end = async () => { if (errors.length) console.log("console errors:", [...new Set(errors)].slice(0, 8)); await browser.close(); server.close(); console.log(bad ? bad + " FAILED" : "all ok"); if (bad) process.exitCode = 1; };
-    return { page, ctx, g, url, shot, wait, row, text, ok, end, errors };
+    return { page, ctx, g, url, shot, wait, row, tile, side, one, press, unpress, field, text, ok, end, errors };
 }

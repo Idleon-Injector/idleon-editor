@@ -1,5 +1,5 @@
 // Phone version: the injector's pages read and write the player's save here, not a running game.
-import { nameInPlay, names, readValue, same, snapshot, writeValue } from "../../draft.js";
+import { boughtPack, nameInPlay, names, readValue, same, snapshot, writeValue } from "../../draft.js";
 import { compute, letterList } from "../../formulas.js";
 import packs from "../../game/packs.js";
 import released from "../../game/released-packs.js";
@@ -123,6 +123,7 @@ export async function fetchBundleCatalog() {
         owned: Number(have[code]) === 1 ? 1 : 0,
         slots: packs[code]?.gives.length ?? 0,
         picture: false,
+        bought: boughtPack(code),
         // Listed by the game but not sold yet: no picture in its files (tools/game-lists.mjs).
         notOutYet: !released.includes(code),
         starter: STARTERS.has(code),

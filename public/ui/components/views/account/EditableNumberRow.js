@@ -3,9 +3,9 @@
 import van from "../../../vendor/van-1.6.0.js";
 import { edit } from "../../../../dock.js";
 import { inside } from "../../../../field.js";
-import { h, lineTarget, tool, valueRow } from "../../../../pieces.js";
+import { h, lineTarget, setFor, tool, valueRow } from "../../../../pieces.js";
 import { fieldOf } from "../../NumberInput.js";
-import { addLine, linesIn, openLines, set, track, whenChanged } from "../../../../store.js";
+import { addLine, linesIn, openLines, track, whenChanged } from "../../../../store.js";
 import { resolveValue, toNodes } from "./accountShared.js";
 import { rowWords } from "./components/AccountRow.js";
 import { storedOf } from "./useFieldEditor.js";
@@ -108,7 +108,7 @@ export const EditableNumberRow = ({
     // A button that fills in a value of its own (a Max that isn't the cap, a Reset that isn't 0).
     for (const action of [maxAction, resetAction]) {
         if (!action || (action === maxAction && (action === true || action.value === undefined))) continue;
-        const button = tool("", () => set([line], Number(resolveValue(action.value ?? 0))));
+        const button = tool("", () => setFor(line, Number(resolveValue(action.value ?? 0))));
         whenChanged(() => {
             button.textContent = resolveValue(action.label) ?? (action === maxAction ? "Max" : "Reset");
             // A Max that is the cap is the bar's own Max already.

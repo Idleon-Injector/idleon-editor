@@ -1,7 +1,6 @@
 // Phone version: a row with its names and whatever it holds: a switch, a pick, a button, or several numbers, which then
 // get a line of their own under the names. Its last place holds Undo once something in it changed.
 import van from "../../../../vendor/van-1.6.0.js";
-import { boughtPack } from "../../../../../draft.js";
 import { inside } from "../../../../../field.js";
 import { h, icon } from "../../../../../pieces.js";
 import { isChanged, linesIn, lineOf, takeBack, whenChanged } from "../../../../../store.js";
@@ -40,9 +39,7 @@ export const AccountRow = ({ info, badge = null, controls = null, rowClass = "",
     const held = controls === null ? [] : toNodes(controls);
     const row = div(
         { ...rowProps, class: () => joinClasses("row row--own", resolveValue(rowClass)) },
-        // A pack the game's server marked as really bought says so under its name (Bundles' rows carry their code). It
-        // switches like any other.
-        span({ class: "row__names" }, ...toNodes(info), boughtPack(rowProps["data-code"]) ? span({ class: "row__sub" }, "Bought") : null),
+        span({ class: "row__names" }, ...toNodes(info)),
         badge !== null ? span({ class: () => joinClasses("row__badge", resolveValue(badgeClass)) }, ...toNodes(badge)) : null,
         held.length ? div({ class: () => joinClasses("row__controls", resolveValue(controlsClass)) }, ...held) : null,
         undo,

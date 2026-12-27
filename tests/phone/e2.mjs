@@ -1,46 +1,47 @@
 import { start } from "./ed.mjs";
-const s = await start(); const { page, g, shot, wait, row, text, ok, end } = s;
+const s = await start(); const { page, g, shot, wait, tile, side, one, press, unpress, text, ok, end } = s;
 const go = async (r) => { await page.evaluate((x) => (location.hash = "#/" + x), r); await wait(600); };
-const field = page.locator(".field__input");
-const val = async (t) => (await row(t).locator(".row__value").innerText()).replace(/\s+/g, " ");
+const field = page.locator(".field__input:visible");
+const val = async (t) => (await tile(t).innerText()).replace(/\s+/g, " ");
 const save = () => text("#dock .dock__line:visible >> nth=-1");
 const lv = (f, p, o) => Number(f.arrayValue.values[p].mapValue.fields[o].integerValue);
 const orig = structuredClone(g.fields);
 await wait(1200); await go("stamps");
 // one stamp typed
-await row("Sword Stamp").locator("button.row__main").tap(); await field.fill("203"); await field.blur(); await wait(300);
-ok("typed level shows was and now", /200.*203/.test(await val("Sword Stamp")), await val("Sword Stamp"));
+await press("Sword Stamp"); await field.fill("203"); await field.blur(); await wait(300);
+ok("typed level shows on its name", /203/.test(await val("Sword Stamp")), await val("Sword Stamp"));
 ok("save button counts 1", /Save 1 change\b/.test(await save()), await save());
 // keyboard typing per key
 await field.focus(); await field.press("Control+a"); await page.keyboard.type("12345", { delay: 5 }); await wait(400);
 ok("fast typing keeps the field", (await field.inputValue()) === "12345", await field.inputValue());
-await page.keyboard.press("Enter"); await wait(200);
-ok("Enter goes to the next stamp", (await text(".editor__note")) === "Heart Stamp", await text(".editor__note"));
-for (let i = 0; i < 8; i++) page.locator(".field__step").nth(1).dispatchEvent("click"); await wait(500);
-ok("8 quick + presses add 8", /30.*38/.test(await val("Heart Stamp")), await val("Heart Stamp"));
+await unpress(); await press("Heart Stamp");
+ok("the next stamp opens", (await side.innerText()).includes("Heart Stamp"), await side.innerText());
+for (let i = 0; i < 8; i++) one.locator(".field__step").nth(1).dispatchEvent("click"); await wait(500);
+ok("8 quick + presses add 8", /38/.test(await val("Heart Stamp")), await val("Heart Stamp"));
 // back to original by hand removes change (and its max)
 await field.fill("30"); await wait(400);
 ok("typing the old number is no change", (await save()).includes("1 change"), await save());
 await field.fill(""); await wait(100); await field.blur(); ok("emptied field puts the number back", (await field.inputValue()) === "30", await field.inputValue());
 // exalted
-await page.locator(".editor .switch").tap(); await wait(500);
-ok("exalted shows on the row", (await row("Heart Stamp").innerText()).includes("Exalted"), await row("Heart Stamp").innerText());
+await one.locator(".switch").tap(); await wait(500);
+ok("exalted shows on its switch", await one.locator(".switch").isChecked());
 ok("2 changes", (await save()).includes("2 changes"), await save()); await shot("exalted");
-await row("Heart Stamp").locator(".row__act--undo").tap(); await wait(500);
-ok("row undo takes the exalt back", (await save()).includes("1 change") && !(await row("Heart Stamp").innerText()).includes("Exalted"), await save());
+await side.locator(".editor__undo").tap(); await wait(500);
+ok("Undo takes the exalt back", (await save()).includes("1 change") && !(await one.locator(".switch").isChecked()), await save());
+await unpress();
 // relock
-await row("Mana Stamp").locator("button.row__main").tap(); await page.locator(".editor__extras .tool").tap(); await wait(400);
-ok("relock sets 0", /25.*0/.test(await val("Mana Stamp")), await val("Mana Stamp"));
-await page.locator(".editor__undo").tap(); await wait(400);
+await press("Mana Stamp"); await field.fill("0"); await wait(400);
+ok("level 0 relocks", / 0$/.test(await val("Mana Stamp")), await val("Mana Stamp"));
+await side.locator(".editor__undo").tap(); await wait(400); ok("and Undo takes it back", /25/.test(await val("Mana Stamp"))); await unpress();
 // Set all
-await page.locator(".tabs .tab", { hasText: "Skills" }).tap(); await wait(300);
-await page.locator(".tool", { hasText: "Set all" }).tap(); await wait(200); await shot("setall");
+await page.locator("#pages button:visible", { hasText: "Skills" }).tap(); await wait(300);
+await page.locator(".tool:visible", { hasText: "Set all" }).tap(); await wait(200); await shot("setall");
 await field.fill("150"); await wait(700); await shot("setall2");
 ok("Set all on 57 skill stamps", /58 changes|5\d changes/.test(await save()), await save());
 const n1 = Number((await save()).match(/\d+/)[0]);
 // Exalt all
-await page.locator(".round[aria-label=Close]").tap();
-await page.locator(".tool", { hasText: "Exalt all" }).first().tap(); await wait(700);
+await page.locator(".round[aria-label=Close]:visible").tap();
+await page.locator(".tool:visible", { hasText: /^Exalt all/ }).first().tap(); await wait(700);
 ok("Exalt all adds 57", Number((await save()).match(/\d+/)[0]) === n1 + 57, await save()); await shot("exaltall");
 // receipt
 await page.locator("#dock .btn:visible").tap(); await wait(700); await shot("receipt");

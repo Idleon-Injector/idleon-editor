@@ -1,15 +1,17 @@
 // Owned packs switch off: the mark goes in the draft and the receipt lists it; slots the pack gave move their items.
 import { start } from "./ed.mjs";
-const s = await start(); const { page, wait, ok, end } = s;
+const s = await start(); const { page, wait, tile, one, press, unpress, ok, end } = s;
 await page.evaluate(() => (location.hash = "#/bundles")); await wait(2000);
-for (const code of ["bun_c", "bun_i"]) {
-    const row = page.locator(`#pages .row[data-code=${code}]`);
+for (const code of ["Starter Pack", "Auto Loot Pack"]) {
+    await press(code);
+    const row = one;
     const sw = row.locator("input.switch");
     ok(code + " starts on", await sw.isChecked());
-    await row.locator("label.toggle").tap(); await wait(1200);
+    await sw.tap(); await wait(1200);
     const after = await row.innerText();
-    ok(code + " now off and changed", !(await sw.isChecked()) && (await row.evaluate((r) => r.classList.contains("is-changed"))), after);
-    ok(code + " no error", !/fail|Needs|refus/i.test(after), after);
+    ok(code + " now off and changed", !(await sw.isChecked()) && (await tile(code).innerText()).includes("Not owned"), after);
+    ok(code + " no error", !/fail|refus|save/i.test(after), after);
+    await unpress();
 }
 await page.screenshot({ path: "packs-off.png" });
 await page.locator(".dock__save, .dock button").last().tap(); await wait(800);

@@ -11,6 +11,7 @@ import {
     openDraft,
     pathsOf,
     putBackPaths,
+    readGap,
     restore,
     withoutChanges,
 } from "./draft.js";
@@ -146,6 +147,7 @@ const inTurn = (task) => {
 const loadPage = async (page) => {
     mounting = page;
     page.stale = false;
+    readGap();
     try {
         await asCharacter(page.who, async () => {
             for (const load of page.loads) await load.again();

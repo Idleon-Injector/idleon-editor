@@ -1,7 +1,7 @@
 // Phone version: a row's on/off, with the word for what it is.
 import { tell } from "../../../../../dock.js";
-import { h } from "../../../../../pieces.js";
-import { addLine, everyoneOf, set, whenChanged } from "../../../../../store.js";
+import { h, setFor } from "../../../../../pieces.js";
+import { addLine, whenChanged } from "../../../../../store.js";
 import { resolveValue } from "../accountShared.js";
 import { rowWords } from "./AccountRow.js";
 
@@ -14,7 +14,7 @@ export const StateSwitch = ({ checked, words = ["On", "Off"], name, onFlip, disa
     const own = () => line.row ?? (rowWords(el).title ? { title: () => rowWords(el).title, sub: () => rowWords(el).sub } : null);
     const line = addLine(el, {
         kind: "switch",
-        words: [on, off || `Not ${on.toLowerCase()}`],
+        words: on ? [on, off || `Not ${on.toLowerCase()}`] : ["On", "Off"],
         // On the list of changes it goes by its row's words.
         title: () => own()?.title() || resolveValue(name) || "",
         sub: () => own()?.sub() ?? "",
@@ -26,7 +26,7 @@ export const StateSwitch = ({ checked, words = ["On", "Off"], name, onFlip, disa
         },
     });
     input.addEventListener("change", async () => {
-        const refused = await set(everyoneOf(line), input.checked);
+        const refused = await setFor(line, input.checked);
         input.checked = line.now();
         tell(refused, el);
     });

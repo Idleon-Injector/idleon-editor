@@ -4,8 +4,8 @@
 import van from "../../../../vendor/van-1.6.0.js";
 import { holdSheet, inSight, tell, wide } from "../../../../../dock.js";
 import { inside } from "../../../../../field.js";
-import { h, icon } from "../../../../../pieces.js";
-import { addLine, capture, everyoneOf, isChanged, linesIn, set, takeBack, untilDone, whenChanged } from "../../../../../store.js";
+import { h, icon, setFor } from "../../../../../pieces.js";
+import { addLine, capture, isChanged, linesIn, takeBack, untilDone, whenChanged } from "../../../../../store.js";
 import { buildNodes, joinClasses, resolveValue } from "../accountShared.js";
 import { rowWords } from "./AccountRow.js";
 import { onOther, ownerOf, PressChoices as Choices, usePress as injectors } from "./PressPage.injector.js";
@@ -55,7 +55,7 @@ export const PressChoices = (props) => {
     );
     const el = h("div.choices", { role: "group", "aria-label": name }, buttons);
     if (className) el.classList.add(...className.split(" "));
-    const press = (line, to) => async (event) => tell(await set(everyoneOf(line), to()), event.currentTarget ?? el);
+    const press = (line, to) => async (event) => tell(await setFor(line, to()), event.currentTarget ?? el);
     if (on)
         // Each is on or off by itself.
         options.forEach(({ id }, i) => {

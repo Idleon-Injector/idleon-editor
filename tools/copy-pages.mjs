@@ -20,6 +20,14 @@ for (const name of readdirSync(OUT, { recursive: true })) {
 // The packs' names: the game keeps them only in its pictures, so the injector's list of them comes along.
 const names = git("show", `${commit}:src/cheats/constants.js`).match(/export const knownBundles = (\[[\s\S]*?\n\]);/)[1];
 writeFileSync(join(OUT, "bundle-names.js"), `// Copied by tools/copy-pages.mjs from the injector's src/cheats/constants.js.\nexport default ${names};\n`);
+// Words that are true in a running game but not here. A page that no longer has one stops the copy.
+const WORDS = {
+    "pages/account/bundles/bundles.js": [
+        ["Free up inventory space first, or items may be lost.", "Packs with items need free inventory slots."],
+        // One the game's server marked as really paid for (draft.js).
+        [`owned() ? "Owned" : "Not owned"`, `owned() ? (bundle.bought ? "Bought" : "Owned") : "Not owned"`],
+    ],
+};
 const seen = new Set();
 const copied = [];
 function take(path) {
@@ -30,6 +38,10 @@ function take(path) {
     if (isOurs(file) || path === "bundle-names.js") text = readFileSync(file, "utf8");
     else {
         text = git("show", `${commit}:src/ui/${path.replace(".injector.js", ".js")}`);
+        for (const [from, to] of WORDS[path] ?? []) {
+            if (!text.includes(from)) throw new Error(`${path} no longer says: ${from}`);
+            text = text.replace(from, to);
+        }
         mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, text);
         copied.push(path);

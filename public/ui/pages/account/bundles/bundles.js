@@ -35,7 +35,7 @@ const { div, img, p, span } = van.tags;
 
 const BUY_POLL_INTERVAL_MS = 1000;
 const BUY_POLL_ATTEMPTS = 10;
-const BUY_ALL_WARNING = "Free up inventory space first, or items may be lost.";
+const BUY_ALL_WARNING = "Packs with items need free inventory slots.";
 
 // The page's two parts (Lumi, 2026-12-01): the gem shop's packs, and the starter packs its offers menu sells. Each tab
 // keeps its own count. Only the gem shop's has Buy all: each starter pack puts its cape and outfit on, so they are
@@ -133,7 +133,7 @@ const BundlesTab = () => {
             note: () => {
                 if (state.pending.val) return "Buying";
                 if (bundle.notOutYet && !owned()) return "Not out yet";
-                return span({ class: drawn.val ? "sr-only" : "" }, owned() ? "Owned" : "Not owned");
+                return span({ class: drawn.val ? "sr-only" : "" }, owned() ? (bundle.bought ? "Bought" : "Owned") : "Not owned");
             },
             art: () => bundlePictureUrl(bundle.code),
             // By what it gives too, but not by what doesn't come with it.

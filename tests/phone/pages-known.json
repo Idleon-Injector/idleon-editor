@@ -1,6 +1,7 @@
 {
  "about": "Failures pages.mjs expects, so a run reports only new ones. A failure matches an entry when its page id starts with `page`, its message holds `what`, and (if given) its step is `step` and its line holds `line`. `kind`: refusal = the page says no on purpose; design = the game's own form, which the test can't tell from a bug; gap = a known bug or hole, with why. Take an entry out once the run says GONE.",
  "known": [
+  { "kind": "design", "page": "w1.starsigns", "what": "set true, shows false", "line": "Who did it", "why": "A sign takes as many characters as it asks for, and the rest are off then. The test sets them all at once." },
   { "kind": "refusal", "page": "account.player", "what": "needs the game's server setting", "why": "Research past level 20 is server-gated." },
   { "kind": "refusal", "page": "account.bundles", "what": "Needs room for", "why": "A pack switched off needs room for its items." },
   { "kind": "refusal", "page": "account.storage", "what": "Not in your save yet", "why": "Storage chests the test save never opened." },

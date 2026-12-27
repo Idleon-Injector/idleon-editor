@@ -1,8 +1,8 @@
 // Phone version: one choice out of a few steps. The row shows the picked one; the steps open in the bar under the thumb.
 import { edit, pickFrom, tell } from "../../../../../dock.js";
 import { inside } from "../../../../../field.js";
-import { h, lineTarget, rowTargets, writeValue } from "../../../../../pieces.js";
-import { addLine, everyoneOf, set, untilDone, whenChanged } from "../../../../../store.js";
+import { h, lineTarget, rowTargets, setFor, writeValue } from "../../../../../pieces.js";
+import { addLine, untilDone, whenChanged } from "../../../../../store.js";
 import { resolveValue } from "../accountShared.js";
 import { rowWords } from "./AccountRow.js";
 
@@ -12,16 +12,17 @@ export const pickLine = ({ name: nameOf, steps, picked, onPick, search = false, 
     // Its name can follow the page (a sigil's level in its name).
     const named = () => String(resolveValue(nameOf) ?? "");
     const el = h("button.cell.pick", { type: "button" }, shown);
+    let at = el; // what stands in the row: this, or its steps to press
     const line = addLine(el, {
         kind: "pick",
         search,
-        title: () => rowWords(el).title || named(),
+        title: () => rowWords(at).title || named(),
         sub: () => {
-            const words = rowWords(el);
+            const words = rowWords(at);
             const name = named();
             if (!words.title) return "";
             const label = name.toLowerCase().startsWith(words.title.toLowerCase()) ? name.slice(words.title.length).trim() : name;
-            return [label && label[0].toUpperCase() + label.slice(1), words.sub].filter(Boolean).join(", ");
+            return [...new Set([label && label[0].toUpperCase() + label.slice(1), words.sub])].filter(Boolean).join(", ");
         },
         now: picked,
         cap: () => null,
@@ -37,6 +38,7 @@ export const pickLine = ({ name: nameOf, steps, picked, onPick, search = false, 
     // Of a pressed thing: a few steps stand there to press, more open as a list.
     if (inside.thing && !search && steps().length <= 8) {
         const choices = h("div.choices", { role: "group" });
+        at = choices;
         addLine(choices, line);
         whenChanged(() => {
             choices.setAttribute("aria-label", named());
@@ -49,7 +51,7 @@ export const pickLine = ({ name: nameOf, steps, picked, onPick, search = false, 
                             type: "button",
                             "aria-pressed": String(line.now() === step.value),
                             disabled: disabled(),
-                            onclick: async () => tell(await set(everyoneOf(line), step.value), choices),
+                            onclick: async () => tell(await setFor(line, step.value), choices),
                         },
                         h("span", {}, step.label),
                         step.note ? h("small", {}, step.note) : null,

@@ -199,6 +199,11 @@ export const names = () => save.names;
 /** The account's pets, by number: their level (1 is the second, better bonus). Kept by the server, not the save. */
 export const pets = () => save.pets ?? {};
 
+/** Said when a page needs a part the save doesn't have: it is from before that part, or never opened since. */
+export const NOT_YET = "Not in your save yet. Open Idleon once, then try again.";
+let gap = false;
+/** Whether something read since the last time asked wasn't in the save. */
+export const readGap = () => [gap, (gap = false)][0];
 export function readValue(path) {
     const asked = resolve(path);
     const place = find(asked);
@@ -214,6 +219,7 @@ export function readValue(path) {
         const held = structuredClone(at(valueOf(keyOf(key, asked.character)), way));
         if (held !== undefined) holder[inside.at(-1)] = held;
     }
+    gap ||= value === undefined;
     if (value === undefined && !place) throw new Error(`The editor doesn't know "${path}" yet.`);
     return value;
 }
@@ -234,7 +240,7 @@ export function writeValue(path, value) {
         throw new Error(
             /_\d+$/.test(key)
                 ? `Not in your save yet. Play ${save.names[Number(key.split("_").pop())]} once, then try again.`
-                : "Not in your save yet. Open Idleon once, then try again.",
+                : NOT_YET,
         );
     if (typeof value === "number" && !Number.isFinite(value)) throw new Error("That isn't a number.");
     if (typeof from === "string" && typeof value === "number") value = String(value);

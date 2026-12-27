@@ -1,8 +1,8 @@
 // A pack switched off, then taken out of the receipt with its ×: nothing is left to save.
 import { start } from "./ed.mjs";
-const s = await start(); const { page, wait, ok, end } = s;
+const s = await start(); const { page, wait, one, press, ok, end } = s;
 await page.evaluate(() => (location.hash = "#/bundles")); await wait(2000);
-await page.locator("#pages .row[data-code=bun_i] label.toggle").tap(); await wait(1200);
+await press("Auto Loot Pack"); await one.locator(".switch").tap(); await wait(1200);
 await page.locator(".dock button").last().tap(); await wait(800);
 await page.locator("#screen button[aria-label]", { hasText: "" }).filter({ has: page.locator("*") }).first().tap().catch(() => {});
 await wait(800);

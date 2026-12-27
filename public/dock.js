@@ -136,7 +136,8 @@ async function pick(value) {
  * Why a change was refused, under the name in the bar (or the row's second name again). `from` is what was pressed, when
  * the bar holds something else: then it is said in that row.
  */
-export function tell(wrong, from) {
+export function tell(why, from) {
+    const wrong = why && why[0].toUpperCase() + why.slice(1);
     const row = from?.closest?.(".row, .tray, .press-number, .press-side__one");
     if (row && !(target && row === rowOf(opener))) {
         row.querySelector(".row__wrong")?.remove();
@@ -172,7 +173,11 @@ export function holdSheet(node, close) {
     watchBack(close);
 }
 /** Brings what was pressed over the sheet, once it has its height. */
-export const inSight = (node) => requestAnimationFrame(() => requestAnimationFrame(() => node?.scrollIntoView({ block: "nearest", behavior: "instant" })));
+export const inSight = (node) => {
+    const show = () => node?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    requestAnimationFrame(() => requestAnimationFrame(show));
+    setTimeout(show, 150); // names off screen only get their real height as they come near
+};
 /** Opens the editor on a row. Pressing the same row again closes it; while typing, the keyboard stays up. */
 export function edit(to, from) {
     const typing = document.activeElement === field;

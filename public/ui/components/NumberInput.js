@@ -2,8 +2,8 @@
 // through the row's own saving code, as if it had been typed here and Enter pressed.
 import { edit, tell } from "../../dock.js";
 import { inside, numberField } from "../../field.js";
-import { h, lineTarget, number, rowTargets, writeValue } from "../../pieces.js";
-import { addLine, untilDone, whenChanged } from "../../store.js";
+import { bulkFor, h, lineTarget, number, rowTargets, writeValue } from "../../pieces.js";
+import { addLine, banNoteOf, untilDone, whenChanged } from "../../store.js";
 import { resolveValue } from "./views/account/accountShared.js";
 import { rowWords } from "./views/account/components/AccountRow.js";
 
@@ -26,10 +26,13 @@ const labelOf = (el, spoken) => {
 
 /** A pressed thing's number has its field right there. */
 export const fieldOf = (line, target, disabled) => {
-    const field = numberField({ target: () => target, say: (wrong) => tell(wrong, field.el) });
+    const field = numberField({ target: () => target, bulk: () => bulkFor(target), say: (wrong) => tell(wrong, field.el) });
+    const warn = h("p.row__warn", { role: "status" });
+    field.el.append(warn);
     addLine(field.el, line);
     whenChanged(() => {
         field.update();
+        warn.textContent = banNoteOf(line) ?? "";
         field.input.setAttribute("aria-label", [line.title(), line.sub()].filter(Boolean).join(", "));
         const isOff = Boolean(resolveValue(disabled));
         field.input.disabled = isOff;

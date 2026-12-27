@@ -524,6 +524,7 @@ const listTarget = (line, short = false) => {
 function bulkRow(bulk, lines) {
     const held = () => lines.filter(isChanged);
     const name = h("span.row__title");
+    const what = h("span.row__sub");
     const value = h("span.row__value");
     const inner = h("div.rows.rows--in", { hidden: true });
     let rows = [];
@@ -540,7 +541,7 @@ function bulkRow(bulk, lines) {
         "button.row__main",
         { type: "button", "aria-expanded": "false", onclick: toggle },
         icon("chevron"),
-        h("span.row__names", {}, name),
+        h("span.row__names", {}, name, what),
         value,
     );
     const act = h("button.row__act", { type: "button" });
@@ -553,6 +554,8 @@ function bulkRow(bulk, lines) {
         if (!gone) last = copyChanges(lines);
         const count = mine.length || lines.length;
         name.textContent = `${bulk.title ? `${bulk.title}, ` : ""}${number(count)} ${count === 1 ? bulk.one : bulk.many}`;
+        const subs = new Set(lines.map((line) => line.sub()));
+        what.textContent = subs.size === 1 ? [...subs][0] : "";
         row.classList.toggle("is-gone", gone);
         value.replaceChildren();
         value.classList.toggle("is-changed", !gone);

@@ -259,6 +259,11 @@ export const bulkFor = (target) =>
     (target.keys.length > 1
         ? { id: `${target.line.page.split("#")[0]}|everyone|${target.title}|${target.sub}`, title: target.title, one: "character", many: "characters" }
         : undefined);
+/** A row's own switch or pick: sets `line`, for everyone while everyone is picked. */
+export const setFor = (line, to) => {
+    const target = lineTarget(line);
+    return set(target.keys, to, bulkFor(target));
+};
 
 /** A list that opens over the page from the bottom: `entries` are { label, note, side, picked, pick }. */
 export function sheet(title, entries, { search = false } = {}) {
