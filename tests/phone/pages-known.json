@@ -1,6 +1,18 @@
 {
  "about": "Failures pages.mjs expects, so a run reports only new ones. A failure matches an entry when its page id starts with `page`, its message holds `what`, and (if given) its step is `step` and its line holds `line`. `kind`: refusal = the page says no on purpose; design = the game's own form, which the test can't tell from a bug; gap = a known bug or hole, with why. Take an entry out once the run says GONE.",
  "known": [
+  { "kind": "design", "page": "w3.worship", "what": "shows the new value, but the save didn't change", "line": "What to set", "why": "It chooses what the bulk buttons set." },
+  { "kind": "design", "page": "w3.traps", "what": "shows the new value, but the save didn't change", "line": "What to set", "why": "It chooses what the bulk buttons set." },
+  { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "royalarmory|Commander|", "why": "How many Populate places; the button writes it." },
+  { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "royalarmory|Knight|", "why": "How many Populate places; the button writes it." },
+  { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "royalarmory|Militia|", "why": "How many Populate places; the button writes it." },
+  { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "royalarmory|Priest|", "why": "How many Populate places; the button writes it." },
+  { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "Spore Meadows|\n", "why": "It chooses which slot to look at." },
+  { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "Froggy Fields|\n", "why": "It chooses which slot to look at." },
+  { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "Valley Of The Beans|\n", "why": "It chooses which slot to look at." },
+  { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "Blunder Mountain Core|\n", "why": "It chooses which slot to look at." },
+  { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "Spore Meadows|Commander", "why": "An armory shelf set before it places the same unit." },
+  { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "Spore Meadows|Militia", "why": "An armory shelf set before it places the same unit." },
   { "kind": "refusal", "page": "w3.printer", "what": "min 1", "why": "A sample is one or more; Clear empties a slot." },
   { "kind": "design", "page": "w1.starsigns", "what": "set true, shows false", "line": "Who did it", "why": "A sign takes as many characters as it asks for, and the rest are off then. The test sets them all at once." },
   { "kind": "refusal", "page": "account.player", "what": "needs the game's server setting", "why": "Research past level 20 is server-gated." },
