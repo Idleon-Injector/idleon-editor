@@ -2,6 +2,7 @@
 // get a line of their own under the names. Its last place holds Undo once something in it changed.
 import van from "../../../../vendor/van-1.6.0.js";
 import { boughtPack } from "../../../../../draft.js";
+import { inside } from "../../../../../field.js";
 import { h, icon } from "../../../../../pieces.js";
 import { isChanged, linesIn, lineOf, takeBack, whenChanged } from "../../../../../store.js";
 import { joinClasses, resolveValue, toNodes } from "../accountShared.js";
@@ -11,6 +12,14 @@ export { RowTitles } from "./AccountRow.injector.js";
 
 /** The names a row shows: what it does or is, and the quieter one under it. */
 export function rowWords(node) {
+    // Of a pressed thing (PressPage.js): the thing, and which of its values this is.
+    const one = node.closest?.(".press-side__one");
+    if (one) {
+        const own = node.closest(".press-number, .press-line-of, .press-pick, .press-steps");
+        const word = own?.querySelector(".press-field__word, .press-switch__word, .press-values__label, .account-row__name:not(.press-head__name)");
+        const said = own?.closest("[data-change-label]")?.dataset.changeLabel?.split(" \u00b7 ").slice(1).join(", ");
+        return { title: one.thingName?.() ?? "", sub: said || word?.textContent.trim() || "" };
+    }
     const info = node.closest?.(".row")?.querySelector(".row__names");
     const text = (name) => info?.querySelector(`.account-row__${name}`)?.textContent.trim() ?? "";
     const title = text("bonus") || text("name") || info?.textContent.trim() || "";
@@ -18,6 +27,14 @@ export function rowWords(node) {
 }
 
 export const AccountRow = ({ info, badge = null, controls = null, rowClass = "", badgeClass = "", controlsClass = "", rowProps = {} }) => {
+    // A pressed thing has one Undo for all of it, at its top.
+    if (inside.thing)
+        return div(
+            { ...rowProps, class: () => joinClasses("press-line-of", resolveValue(rowClass)) },
+            div({ class: "press-line-of__info" }, ...toNodes(info)),
+            ...(badge !== null ? toNodes(badge) : []),
+            controls === null ? null : div({ class: "press-line-of__controls" }, ...toNodes(controls)),
+        );
     const undo = h("button.row__act.row__act--undo", { type: "button", "aria-label": "Undo" }, icon("undo"));
     undo.addEventListener("click", () => takeBack(linesIn(row)));
     const held = controls === null ? [] : toNodes(controls);

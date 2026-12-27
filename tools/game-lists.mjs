@@ -58,13 +58,34 @@ for (const [name, give] of Object.entries(maps)) {
 }
 
 const items = {};
+/* What a bag or chest slot can hold (the injector's helpers/storageSlots.js, isHeld): 0 for what stacks, and equipment by
+   what the game gives a new piece: 1, more for each of its own two bonuses (2, 4), or a keychain's bonuses at their best. */
+const heldItems = {};
+const COUNTED = "Bits XP XPskill Cash Cashb LootDice Motherlode MotherlodeTREE Bug14 Fish14".split(" ");
+const keychains = lists.DungKEYCHAINS();
+// Items the game lists before their update is out: the anvil has them, but no crafting level yet.
+const levels = lists.ItemToCraftEXP();
+const inAnvil = (isOut) => lists.ItemToCraftNAME().flatMap((tab, i) => tab.filter((_, recipe) => Boolean(levels[i][recipe]) === isOut));
+const isOut = new Set(inAnvil(true));
+const notOut = new Set(inAnvil(false).filter((id) => !isOut.has(id)));
+const heldAs = (id, item) => {
+    const type = String(item.typeGen);
+    if (COUNTED.includes(id) || notOut.has(id) || item.Type === "DUNGEON_EVAPORATE") return undefined;
+    if (/^(NothingERROR|aError|aRecipe|aTalentBook|dCard)$|^aObol/.test(type) || /^(filler|error|replace_me|dontfill)/i.test(item.displayName)) return undefined;
+    if (type[0] !== "a") return 0;
+    const rows = keychains.filter(([keychain]) => keychain === id);
+    if (rows.length) return Object.fromEntries([rows[0], rows.at(-1)].flatMap((row, i) => [[`UQ${i + 1}txt`, row[1]], [`UQ${i + 1}val`, Number(row[4])]]));
+    return 1 + (String(item.UQ1txt) !== "0" ? 2 : 0) + (String(item.UQ2txt) !== "0" ? 4 : 0);
+};
 // The bags and chests (Account > Storage): their number, and the slots each adds.
 const storage = new Set(lists.PlayerCapacities().slice(0, 2).flat().map(([, , item]) => item));
 for (const name of ["ItemDefinitions", "ItemDefinitions2", "ItemDefinitions3", "ItemDefinitions4", "ItemDefinitions5", "ItemDefinitions6"]) {
     const part = classOf(name);
     part.requireStats = () => {}; // a check of the game's own lists, which needs a running game
     part.make();
-    for (const [id, { h: item }] of Object.entries(part.itemDefs.h))
+    for (const [id, { h: item }] of Object.entries(part.itemDefs.h)) {
+        const as = heldAs(id, item);
+        if (as !== undefined) heldItems[id] = as;
         items[id] = {
             displayName: item.displayName,
             ...(/^Stamp[ABC]\d/.test(id) && { desc_line1: item.desc_line1 }),
@@ -72,8 +93,10 @@ for (const name of ["ItemDefinitions", "ItemDefinitions2", "ItemDefinitions3", "
             // The capes (World 4 > Cape Vine): the page lists them by these two.
             ...(item.typeGen === "aCape" && { typeGen: item.typeGen, lvReqToCraft: item.lvReqToCraft }),
         };
+    }
 }
 write("items", items);
+write("held-items", heldItems);
 const monsters = {};
 const bestiary = classOf("MonsterDefinitions");
 bestiary.make();

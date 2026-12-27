@@ -36,6 +36,9 @@ function live(draw) {
     return slot;
 }
 
+/** A page's things: a list's rows and a grid's tiles. */
+export const ROWS = ".row, .press-tile";
+
 /* The injector's drawings: lines and dots, round ends. */
 const DRAWINGS = {
     home: '<path d="M4 10.5 12 4l8 6.5"/><path d="M6 9v10.5h4.5V15h3v4.5H18V9"/>',
@@ -347,7 +350,7 @@ export const tool = (text, press) => h("button.tool", { type: "button", onclick:
 /** After a bulk press the rows in sight light up one after another, top to bottom. */
 export function wave(from) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const rows = [...(from.closest(".panel")?.querySelectorAll(".row") || [])].filter((row) => {
+    const rows = [...(from.closest(".panel")?.querySelectorAll(ROWS) || [])].filter((row) => {
         const box = row.getBoundingClientRect();
         return box.height && box.bottom > 0 && box.top < innerHeight;
     });
@@ -360,17 +363,15 @@ export function wave(from) {
     );
 }
 
-/** The injector's tabs: the open one is a block that runs down into what it opens. */
+/** The injector's tabs: words, the open one bright. More than fit slide sideways. */
 export function tabs(names, open, pick) {
     const counts = new Map();
-    const pill = h("span.tabs__open");
     const buttons = names.map((name) => {
         const count = h("small");
         counts.set(name, count);
-        return h("button.tab", { type: "button", role: "tab", onclick: () => show(name) }, name, count);
+        return h("button.word", { type: "button", role: "tab", onclick: () => show(name) }, h("span", {}, name, count));
     });
-    const el = h("div.tabs", { role: "tablist" }, pill, buttons);
-    el.style.setProperty("--n", names.length);
+    const el = h("div.words.tabs", { role: "tablist" }, buttons);
     el.addEventListener("keydown", (event) => {
         const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
         if (!step) return;
@@ -384,10 +385,8 @@ export function tabs(names, open, pick) {
         names.forEach((other, i) => {
             buttons[i].setAttribute("aria-selected", other === name);
             buttons[i].tabIndex = other === name ? 0 : -1;
-            if (other === name) el.style.setProperty("--i", i);
+            if (other === name && el.clientWidth) el.scrollTo({ left: buttons[i].offsetLeft - (el.clientWidth - buttons[i].offsetWidth) / 2, behavior: "instant" });
         });
-        el.classList.toggle("is-first", name === names[0]);
-        el.classList.toggle("is-last", name === names.at(-1));
         if (!quiet) pick(name);
     }
     show(open, true);

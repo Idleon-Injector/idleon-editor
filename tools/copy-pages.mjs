@@ -40,6 +40,7 @@ function take(path) {
     }
 }
 for (const page of pages) take(page.file.replace("./ui/", ""));
+take("menu/menuSearch.js"); // the search's order and typos (public/search.js)
 // The injector is MIT too; its licence asks for its notice to travel with the copies.
 const licence = git("show", `${commit}:LICENSE`);
 writeFileSync(join(OUT, "COPIED.md"), `Copied from the Idleon Injector, commit ${commit}, under its licence (below). Don't edit these here:\n\n${copied.sort().map((path) => `- ${path}`).join("\n")}\n\n## Licence\n\n${licence}`);

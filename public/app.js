@@ -1,11 +1,12 @@
 // The screens: login, home, a page, the list of changes, and saving.
 import { download, keepBackup, readBackups } from "./backups.js";
-import { button, closeEditor, closeSearch, edit, go, setDock, tell, updateDock } from "./dock.js";
+import { button, closeEditor, closeSearch, edit, go, setDock, tell, updateDock, wide } from "./dock.js";
 import { checkAppleLogin, checkGoogleLogin, emailLogin, isLoggedIn, logOut, numberIn, readSave, startAppleLogin, startGoogleLogin, STEAM_LOGIN, steamLogin, writeFields } from "./idleon.js";
 import { pages } from "./pages.js";
 import { ago, longDate, markSeen, NEWS, shortDate, showNew, unseen } from "./news.js";
 import { names, readValue } from "./draft.js";
-import { codeMark, empty, h, icon, lineTarget, mark, number, opener, plural, read, rowTargets, sheet, valueRow, wordFor } from "./pieces.js";
+import { answersTo, ENOUGH, isReady, readEverything } from "./search.js";
+import { codeMark, empty, h, icon, lineTarget, mark, number, opener, plural, read, ROWS, rowTargets, sheet, valueRow, wordFor } from "./pieces.js";
 import {
     bulkOf,
     changed,
@@ -21,8 +22,6 @@ import {
     keep,
     lineOf,
     loosePaths,
-    mountedPages,
-    mountOne,
     onChange,
     openPage,
     openSave,
@@ -30,6 +29,7 @@ import {
     pageId,
     putBack,
     readAgain,
+    redrawSoon,
     notice,
     restoreBackup,
     save,
@@ -39,6 +39,7 @@ import {
 } from "./store.js";
 import { rowWords } from "./ui/components/views/account/components/AccountRow.js";
 import { normalCase } from "./ui/components/views/account/accountShared.js";
+import { tabRequest } from "./ui/menu/pageRegistry.js";
 import { searchHits } from "./ui/menu/pageSearch.js";
 
 const main = document.getElementById("main");
@@ -50,6 +51,7 @@ const NO_MATCH = "Nothing here matches.";
 
 let update = () => {};
 onChange(() => {
+    drawPlaces();
     update();
     updateDock();
 });
@@ -81,7 +83,7 @@ function pageTop(page) {
             icon("chevron"),
             codeMark(page.where),
         ),
-        h("h1", {}, page.name),
+        h("h1", {}, page.part ?? page.name),
         discord(),
     );
 }
@@ -91,11 +93,11 @@ function partsOf(page) {
     const parts = pages.filter((other) => other.name === page.name && other.where === page.where);
     if (parts.length < 2) return undefined;
     return h(
-        "nav.partsof",
+        "nav.words",
         { "aria-label": page.name },
         parts.map((part) =>
             h(
-                "button",
+                "button.word",
                 { type: "button", "aria-current": part === page ? "page" : undefined, onclick: () => part !== page && location.replace(`#/${part.route}`) },
                 part.part,
             ),
@@ -141,89 +143,141 @@ function whoBar(page) {
 
 /* ---------- Search ---------- */
 /** A page's rows with their words. */
-// A board's rows open from their square only (a square not unlocked can't be): search leaves them out.
 const rowsOf = (page) =>
-    [...page.el.querySelectorAll(".row")].filter((node) => !node.closest(".board-editor__square")).map((node) => {
+    [...page.el.querySelectorAll(ROWS)].filter((node) => !node.closest(".press-side")).map((node) => {
         const line = lineOf(node);
-        const { title, sub } = line ? { title: line.title(), sub: line.sub() } : rowWords(node);
+        const { title, sub } = node.dataset.search
+            ? { title: node.querySelector(".press-tile__name")?.textContent.replace(/\u00ad/g, "").trim() ?? "", sub: node.dataset.search }
+            : line
+              ? { title: line.title(), sub: line.sub() }
+              : rowWords(node);
         return { node, title, sub, page: page.entry };
     });
-const fits = ({ title, sub }, text) => `${title} ${sub}`.toLowerCase().includes(text);
-
-/* On the open page: its rows that don't match step aside, and its tools act on the ones left. */
-function here(text) {
+const fits = ({ title, sub }, words) => {
+    const text = `${title} ${sub}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+};
+/* On the open page the rows that don't match step aside, and its tools act on the ones left. */
+function searchHere(text) {
     const page = openPage();
-    if (!page) return;
+    if (!page) return 0;
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
     const rows = rowsOf(page);
-    const hits = rows.filter((row) => fits(row, text)).map((row) => row.node);
-    searchHits.val = text ? new Set(hits) : null;
-    rows.forEach(({ node }) => node.classList.toggle("is-out", Boolean(text) && !hits.includes(node)));
+    const hits = new Set(rows.filter((row) => fits(row, words)).map((row) => row.node));
+    searchHits.val = text ? hits : null;
+    rows.forEach(({ node }) => node.classList.toggle("is-out", Boolean(text) && !hits.has(node)));
     page.el.classList.toggle("is-searched", Boolean(text));
     changed();
+    return hits.size;
 }
-/* Everywhere: pages first, then the rows of each page. It covers the page while there are words in the field. Pages not
-   opened yet are read one after another, and what they hold joins as it comes. */
+/* Then the answers from everywhere, under what is left of the page: a name and where it is, the best first. */
 let finds;
 let pending;
+let more = false;
 let asked = "";
-async function everywhere(text) {
+function find(text) {
+    more = false;
     asked = text;
-    main.classList.toggle("is-searching", Boolean(text));
-    finds?.remove();
-    finds = undefined;
-    if (!text) return;
-    closeEditor();
-    finds = h("div.finds");
-    main.append(finds);
-    document.body.scrollTo(0, 0);
-    const line = (name, sub, route, then) => {
-        const press = () => {
-            pending = then;
-            closeSearch();
-            if (location.hash === `#/${route}`) render();
-            else go(route);
-        };
-        return h("button.entry", { type: "button", onclick: press }, h("span.entry__name", {}, name), h("small", {}, sub));
-    };
-    const show = (isDone) => {
-        const ready = new Map(mountedPages().map((page) => [page.id, page]));
-        const groups = [
-            ["Pages", pages.filter((page) => `${nameOf(page)} ${page.where}`.toLowerCase().includes(text)).map((page) => line(nameOf(page), page.where, page.route))],
-            ...pages.map((page) => [
-                nameOf(page),
-                (ready.has(pageId(page)) ? rowsOf(ready.get(pageId(page))) : [])
-                    .filter((row) => row.title && fits(row, text))
-                    .map((row) => line(row.title, row.sub, page.route, `${row.title}|${row.sub}`)),
-            ]),
-        ].filter(([, lines]) => lines.length);
-        finds.replaceChildren(
-            ...groups.map(([name, lines]) =>
-                h("section.panel", {}, h("h2.band", {}, name, h("small", {}, number(lines.length))), lines.slice(0, 12)),
-            ),
-            ...(isDone ? (groups.length ? [] : [empty(NO_MATCH)]) : [h("p.empty", { role: "status" }, "Searching")]),
-        );
-    };
-    show(false);
-    let shownAt = Date.now();
-    for (const page of pages) {
-        await mountOne(page);
-        if (asked !== text) return;
-        if (Date.now() - shownAt < 250) continue;
-        show(false);
-        shownAt = Date.now();
+    const found = text ? searchHere(text) : searchHere("");
+    // With nothing on the page that matches, the answers stand alone.
+    main.classList.toggle("is-searching", Boolean(text) && !found);
+    if (!text) {
+        finds?.remove();
+        finds = undefined;
+        return;
     }
-    show(true);
+    closeEditor();
+    if (!finds) main.append((finds = h("section.finds", { "aria-live": "polite" })));
+    document.body.scrollTo(0, 0);
+    drawFinds();
+    readEverything(rowsOf, () => asked === text && drawFinds());
+}
+function drawFinds() {
+    if (!finds) return;
+    const here = openPage()?.entry;
+    const isOpenPage = (answer) => answer.page === here && answer.target.part;
+    const all = answersTo(asked, 60).filter((answer) => main.classList.contains("is-searching") || !isOpenPage(answer));
+    const line = ({ name, where, page, target }) => {
+        const press = () => {
+            pending = target;
+            closeSearch();
+            if (location.hash === `#/${page.route}`) render();
+            else go(page.route);
+        };
+        return h("button.entry", { type: "button", onclick: press }, h("span.entry__name", {}, name, h("small", {}, where)), icon("arrow"));
+    };
+    finds.replaceChildren(
+        ...(main.classList.contains("is-searching") ? [] : [h("h2.band", {}, "Everywhere")]),
+        ...all.slice(0, more ? 60 : ENOUGH).map(line),
+        all.length > ENOUGH && !more ? h("button.plain", { type: "button", onclick: () => ((more = true), drawFinds()) }, "Show more") : "",
+        all.length ? "" : isReady() ? empty(NO_MATCH) : h("p.empty", { role: "status" }, "Searching"),
+    );
 }
 const nameOf = (page) => (page.part ? `${page.name}: ${page.part}` : page.name);
-/* A row opened from the search: bring it up and hand it to the number editor. */
-function showFound(words) {
-    const found = rowsOf(openPage()).find((row) => `${row.title}|${row.sub}` === words);
-    if (!found) return;
-    found.node.closest(".panel .rows")?.openTab?.();
-    found.node.scrollIntoView({ block: "center" });
-    const press = found.node.querySelector("button.row__main");
+/* What was opened from the search: its tab, then the thing itself, pressed. */
+async function showFound({ page, tab, part, bonus }) {
+    if (tab && tab !== page) {
+        tabRequest.val = { page, tab, pick: tab };
+        await redrawSoon();
+        const pane = openPage()?.el.querySelector(`[data-tab="${CSS.escape(String(tab))}"]`);
+        pane?.openTab?.();
+    }
+    if (!part) return;
+    const rows = rowsOf(openPage()).filter((row) => row.title.toLowerCase() === part.toLowerCase());
+    const row = rows.find(({ sub }) => bonus && sub.toLowerCase().includes(bonus.toLowerCase())) ?? rows[0];
+    if (!row) return;
+    row.node.closest(".rows")?.openTab?.();
+    await redrawSoon();
+    row.node.scrollIntoView({ block: "center" });
+    if (row.node.matches(".press-tile")) return row.node.click();
+    const press = row.node.querySelector("button.row__main, button.cell");
     if (press) edit(rowTargets.get(press), press);
 }
+
+/* The systems of a world, by their first page. */
+const systemsOf = (where) =>
+    pages.filter((page, i) => page.where === where && pages.findIndex((other) => other.name === page.name && other.where === page.where) === i);
+const countIn = (system) =>
+    pages.filter((other) => other.name === system.name && other.where === system.where).reduce((sum, part) => sum + countOn(part), 0);
+
+/* ---------- A wide window's list of places, always there: the open world's pages under it ---------- */
+const placesBar = document.getElementById("places");
+let openWhere;
+function drawPlaces() {
+    const isIn = Boolean(save) && !["login", "opening"].includes(route);
+    placesBar.hidden = !isIn;
+    if (!isIn || !wide.matches) return;
+    const at = pages.find((page) => page.route === route);
+    const line = (tag, words, press, props = {}, count = "") => h(tag, { type: "button", onclick: press, ...props }, h("span", {}, words), h("small", {}, count));
+    const place = (words, to) => line("button.entry", words, () => go(to), { "aria-current": route === to ? "page" : undefined });
+    placesBar.replaceChildren(
+        brand(),
+        place("Home", ""),
+        ...WORLDS.flatMap((where) => {
+            const isOpen = openWhere === where;
+            const toggle = () => {
+                openWhere = isOpen ? undefined : where;
+                drawPlaces();
+            };
+            const count = pages.filter((page) => page.where === where).reduce((sum, page) => sum + countOn(page), 0);
+            return [
+                line("button.entry", where, toggle, { "aria-expanded": String(isOpen) }, count && !isOpen ? number(count) : ""),
+                ...(isOpen
+                    ? systemsOf(where).map((page) => {
+                          const isHere = at?.name === page.name && at.where === where;
+                          return line("button.entry.entry--in", page.name, () => go(page.route), { "aria-current": isHere ? "page" : undefined }, countIn(page) ? number(countIn(page)) : "");
+                      })
+                    : []),
+            ];
+        }),
+        h("div.places__foot", {}, place("Backups", "backups"), place("What's new", "news"), line("button.entry", "Log out", leave)),
+    );
+}
+const leave = () => {
+    logOut();
+    go("login");
+};
+wide.addEventListener("change", () => render());
 
 /* ---------- Home: the injector's codes as a rail, the open world's pages beside them ---------- */
 function homeScreen() {
@@ -239,17 +293,13 @@ function homeScreen() {
         };
         return h("button.rail__go", { type: "button", "aria-label": where, onclick: pick }, codeMark(where), h("i"));
     });
-    rail.append(h("span.rail__open"), ...codes);
+    rail.append(...codes);
 
     function openWorld() {
         const at = WORLDS.indexOf(state.world);
         codes.forEach((code, i) => code.setAttribute("aria-current", i === at));
-        rail.style.setProperty("--i", at);
-        rail.classList.toggle("is-first", at === 0);
         lines.clear();
-        const systems = pages.filter(
-            (page, i) => page.where === state.world && pages.findIndex((other) => other.name === page.name && other.where === page.where) === i,
-        );
+        const systems = systemsOf(state.world);
         list.replaceChildren(
             h("h2", {}, state.world),
             ...systems.map((page) => {
@@ -267,16 +317,12 @@ function homeScreen() {
     }
     update = () => {
         for (const [page, el] of lines) {
-            const count = pages.filter((other) => other.name === page.name && other.where === page.where).reduce((sum, part) => sum + countOn(part), 0);
+            const count = countIn(page);
             el.textContent = count ? `${number(count)} changed` : "";
         }
         WORLDS.forEach((where, i) =>
             codes[i].classList.toggle("has-changes", pages.some((page) => page.where === where && countOn(page))),
         );
-    };
-    const leave = () => {
-        logOut();
-        go("login");
     };
     const gems = numberIn(save, "GemsOwned");
     screen.append(
@@ -306,7 +352,7 @@ function homeScreen() {
         ),
     );
     openWorld();
-    setDock({ everywhere, at: "home" });
+    setDock({ find, at: "home" });
 }
 
 /* ---------- Backups ---------- */
@@ -456,8 +502,7 @@ async function pageScreen(page, isHere) {
     shown?.el.classList.remove("is-arriving");
     void shown?.el.offsetWidth; // so it fades in again on each visit
     shown?.el.classList.add("is-arriving");
-    if (shown.error) return setDock({ everywhere });
-    setDock({ here, everywhere, label: page.part ?? page.name });
+    setDock({ find });
     const found = pending;
     if (found) return () => showFound(found);
 }
@@ -1030,6 +1075,8 @@ async function render() {
     if (next !== "save") step = "close";
     route = next;
     const page = pages.find((entry) => entry.route === route);
+    if (page) openWhere = page.where;
+    drawPlaces();
     if (!page) await showPage();
     if (!isHere()) return;
     screen.replaceChildren();

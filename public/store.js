@@ -100,7 +100,8 @@ export const pageId = (entry, who = state.who) => (entry.who ? `${entry.id}#${wh
 
 /** A part of a page says how it redraws. Called by the parts while their page is built. */
 export const whenChanged = (update) => mounting?.updates.push(update);
-/** Runs `make` while its parts say how they redraw; gives what it made, those, and the lines' nodes it made. */
+/** Runs `make` while its parts say how they redraw; gives what it made, those, and the lines' nodes it made. What it reads
+ *  and its buttons are the page's, also when it is made after the page. */
 export function capture(make) {
     const outer = mounting;
     const own = { updates: [], loads: [], buttons: [], nodes: [] };
@@ -109,6 +110,9 @@ export function capture(make) {
         return [make(), own.updates, own.nodes];
     } finally {
         mounting = outer;
+        const page = outer ?? open;
+        page?.loads.push(...own.loads);
+        page?.buttons.push(...own.buttons);
     }
 }
 export const joinLoad = (load) => mounting?.loads.push(load);
@@ -121,12 +125,15 @@ export const addLine = (node, line) => {
 export const lineOf = (node) => lineOfNode.get(node);
 /** The lines inside a row: its values, switches and picks. */
 export const linesIn = (node) =>
-    [node, ...node.querySelectorAll("*")].map(lineOf).flatMap((line) => (line ? [line, ...(line.extras ?? []).map(lineOf).filter(Boolean)] : []));
+    node.itsLines ? node.itsLines() : [node, ...node.querySelectorAll("*")].map(lineOf).flatMap((line) => (line ? [line, ...(line.extras ?? []).map(lineOf).filter(Boolean)] : []));
 
 // VanJS passes a change on to what depends on it a moment later, twice removed at most.
 const settled = async () => {
     for (let i = 0; i < 3; i++) await new Promise((done) => setTimeout(done));
 };
+
+/** After a press that may only have changed what the page looks at. */
+export const redrawSoon = () => settled().then(changed);
 
 /* One thing at a time: a page reads and writes the draft in many small steps, and two at once would mix. */
 let last = Promise.resolve();
@@ -161,7 +168,9 @@ function nameLines(page) {
         const count = (seen.get(name) ?? 0) + 1;
         seen.set(name, count);
         Object.assign(line, { page: page.id, key: `${page.id}|${name}${count > 1 ? `|${count}` : ""}` });
-        if (!("base" in line)) line.base = line.now();
+        // Rows a page makes again (another item in the slot) keep what the save holds.
+        if (!("base" in line)) line.base = page.bases.has(line.key) ? page.bases.get(line.key) : line.now();
+        page.bases.set(line.key, line.base);
         page.lines.push(line);
     };
     for (const node of page.el.querySelectorAll("*")) {
@@ -182,7 +191,7 @@ const mount = (id) =>
         const who = Number(id.split("#")[1] ?? state.who);
         if (!entry || who >= save.names.length) return undefined;
         const { component } = (await import(entry.file)).default;
-        const page = { id, entry, who, loads: [], updates: [], lines: [], buttons: [], error: undefined };
+        const page = { id, entry, who, bases: new Map(), loads: [], updates: [], lines: [], buttons: [], error: undefined };
         // First as the save has it, so every line knows what it was; then with the changes on top.
         page.asksWho = await asCharacter(who, () =>
             withoutChanges(async () => {

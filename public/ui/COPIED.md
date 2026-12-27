@@ -1,23 +1,41 @@
-Copied from the Idleon Injector, commit 58187610de2e8e4db6ae713e14fea1fa98244b3f, under its licence (below). Don't edit these here:
+Copied from the Idleon Injector, commit 6dcd32bd2db356477e61cb7c0f5338a22b695282, under its licence (below). Don't edit these here:
 
-- assets/cogs.js
 - assets/icons.js
 - components/Loader.js
+- components/Tooltip.js
 - components/views/account/ClampedLevelRow.js
 - components/views/account/ClickerRow.js
-- components/views/account/EditableFieldsRow.js
-- components/views/account/ItemRegistrationTab.js
 - components/views/account/SimpleNumberRow.js
 - components/views/account/UpgradeDoublers.js
 - components/views/account/accountShared.js
+- components/views/account/adviceFish.js
 - components/views/account/components/AccountRow.injector.js
-- components/views/account/components/AccountSection.js
-- components/views/account/components/AccountToggleRow.js
-- components/views/account/components/NumberList.js
+- components/views/account/components/CharacterSelector.injector.js
+- components/views/account/components/ClickerPage.js
+- components/views/account/components/GamePicture.js
+- components/views/account/components/ItemSlot.injector.js
+- components/views/account/components/PressFaces.js
+- components/views/account/components/PressLevels.js
+- components/views/account/components/PressPage.injector.js
+- components/views/account/components/PressParts.js
+- components/views/account/components/UpgradesPage.js
+- components/views/account/components/arcadeCutouts.js
+- components/views/account/farmBeds.js
+- components/views/account/farmCrops.js
 - components/views/account/masterclassParts.js
+- components/views/account/menagerieWords.js
+- components/views/account/mobs.js
+- components/views/account/ninjaItems.js
+- components/views/account/packWords.js
+- components/views/account/pointsLeft.js
 - components/views/account/royalGuardDomain.js
+- components/views/account/royalOutposts.js
 - components/views/account/spiceNames.js
 - components/views/account/useFieldEditor.injector.js
+- menu/cheatIndex.js
+- menu/menuSearch.js
+- menu/playerWords.js
+- menu/valueCommands.js
 - pages/account/bundles/bundles.js
 - pages/account/cards/cards.js
 - pages/account/clickers/1-orion.js
@@ -26,7 +44,6 @@ Copied from the Idleon Injector, commit 58187610de2e8e4db6ae713e14fea1fa98244b3f
 - pages/account/daily-gifts/daily-gifts.js
 - pages/account/event-shop/event-shop.js
 - pages/account/player/1-levels.js
-- pages/account/storage/storage.js
 - pages/account/task-board/tasks.js
 - pages/account/upgrade-vault/upgrade-vault.js
 - pages/classes/compass/compass.js
@@ -66,8 +83,9 @@ Copied from the Idleon Injector, commit 58187610de2e8e4db6ae713e14fea1fa98244b3f
 - pages/world-4/breeding/1-eggs.js
 - pages/world-4/breeding/2-upgrades.js
 - pages/world-4/breeding/3-pets.js
-- pages/world-4/breeding/4-territory.js
-- pages/world-4/breeding/5-arena.js
+- pages/world-4/breeding/4-fenceyard.js
+- pages/world-4/breeding/5-territory.js
+- pages/world-4/breeding/6-arena.js
 - pages/world-4/cape-vine/cape-vine.js
 - pages/world-4/cooking/1-tables.js
 - pages/world-4/cooking/2-meals.js
@@ -76,6 +94,7 @@ Copied from the Idleon Injector, commit 58187610de2e8e4db6ae713e14fea1fa98244b3f
 - pages/world-4/laboratory/chips.js
 - pages/world-4/laboratory/jewels.js
 - pages/world-4/rift/rift.js
+- pages/world-4/tome/tome.injector.js
 - pages/world-5/divinity/god.js
 - pages/world-5/gaming/gaming.js
 - pages/world-5/hole/1-villagers.js
@@ -103,13 +122,12 @@ Copied from the Idleon Injector, commit 58187610de2e8e4db6ae713e14fea1fa98244b3f
 - pages/world-7/spelunking/1-caves.js
 - pages/world-7/spelunking/2-shop.js
 - pages/world-7/spelunking/3-lore.js
-- pages/world-7/sushi-station/1-general.js
-- pages/world-7/sushi-station/2-station.js
-- pages/world-7/sushi-station/3-shop.js
+- pages/world-7/sushi-station/sushi.js
 - pages/world-7/the-button/button.js
 - pages/world-7/zenith-market/zenith-market.js
+- services/changeWords.js
 - utils/index.js
-- utils/numberFormat.js
+- utils/numberFormat.injector.js
 - vendor/van-1.6.0.js
 
 ## Licence

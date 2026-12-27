@@ -1,6 +1,7 @@
 // Phone version: a number in a row. A press on it hands it to the bar under the thumb; what is typed there goes back
 // through the row's own saving code, as if it had been typed here and Enter pressed.
-import { edit } from "../../dock.js";
+import { edit, tell } from "../../dock.js";
+import { inside, numberField } from "../../field.js";
 import { h, lineTarget, number, rowTargets, writeValue } from "../../pieces.js";
 import { addLine, untilDone, whenChanged } from "../../store.js";
 import { resolveValue } from "./views/account/accountShared.js";
@@ -21,6 +22,20 @@ const labelOf = (el, spoken) => {
     const { title } = rowWords(el);
     const rest = String(spoken ?? "").toLowerCase().startsWith(title.toLowerCase()) ? spoken.slice(title.length).trim() : spoken;
     return rest ? rest[0].toUpperCase() + rest.slice(1) : "";
+};
+
+/** A pressed thing's number has its field right there. */
+export const fieldOf = (line, target, disabled) => {
+    const field = numberField({ target: () => target, say: (wrong) => tell(wrong, field.el) });
+    addLine(field.el, line);
+    whenChanged(() => {
+        field.update();
+        field.input.setAttribute("aria-label", [line.title(), line.sub()].filter(Boolean).join(", "));
+        const isOff = Boolean(resolveValue(disabled));
+        field.input.disabled = isOff;
+        if (isOff) field.el.querySelectorAll("button").forEach((button) => (button.disabled = true));
+    });
+    return field.el;
 };
 
 export const NumberInput = ({ value, mode = "int", formatter, cap = null, disabled = false, oninput = null, ...props }) => {
@@ -55,6 +70,7 @@ export const NumberInput = ({ value, mode = "int", formatter, cap = null, disabl
         },
     });
     const target = lineTarget(line);
+    if (inside.thing) return fieldOf(line, target, disabled);
     rowTargets.set(el, target);
     el.addEventListener("click", () => edit(target, el));
     whenChanged(() => {

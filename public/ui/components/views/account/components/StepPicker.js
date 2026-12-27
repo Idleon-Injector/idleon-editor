@@ -1,7 +1,8 @@
 // Phone version: one choice out of a few steps. The row shows the picked one; the steps open in the bar under the thumb.
-import { edit } from "../../../../../dock.js";
+import { edit, pickFrom, tell } from "../../../../../dock.js";
+import { inside } from "../../../../../field.js";
 import { h, lineTarget, rowTargets, writeValue } from "../../../../../pieces.js";
-import { addLine, untilDone, whenChanged } from "../../../../../store.js";
+import { addLine, everyoneOf, set, untilDone, whenChanged } from "../../../../../store.js";
 import { resolveValue } from "../accountShared.js";
 import { rowWords } from "./AccountRow.js";
 
@@ -33,8 +34,34 @@ export const pickLine = ({ name: nameOf, steps, picked, onPick, search = false, 
         write: (value) => untilDone(() => onPick(value)),
     });
     const target = lineTarget(line);
+    // Of a pressed thing: a few steps stand there to press, more open as a list.
+    if (inside.thing && !search && steps().length <= 8) {
+        const choices = h("div.choices", { role: "group" });
+        addLine(choices, line);
+        whenChanged(() => {
+            choices.setAttribute("aria-label", named());
+            const all = line.steps().filter((step) => !step.hidden);
+            choices.replaceChildren(
+                ...all.map((step) =>
+                    h(
+                        "button.choice",
+                        {
+                            type: "button",
+                            "aria-pressed": String(line.now() === step.value),
+                            disabled: disabled(),
+                            onclick: async () => tell(await set(everyoneOf(line), step.value), choices),
+                        },
+                        h("span", {}, step.label),
+                        step.note ? h("small", {}, step.note) : null,
+                    ),
+                ),
+            );
+        });
+        return choices;
+    }
+    const isInside = Boolean(inside.thing);
     rowTargets.set(el, target);
-    el.addEventListener("click", () => edit(target, el));
+    el.addEventListener("click", () => (isInside ? pickFrom(target) : edit(target, el)));
     whenChanged(() => {
         writeValue(shown, target, true);
         el.disabled = disabled();

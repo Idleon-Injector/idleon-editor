@@ -51,12 +51,14 @@ export async function gga(path, ...value) {
     return game !== undefined ? game : readValue(path);
 }
 export async function ggaMany(writes) {
+    // What the page asks to be still so: the character it shows is no value of the save, so it is only compared.
+    const held = await readGgaMany(writes.map(({ path }) => path));
     const goBack = snapshot();
     const results = [];
-    for (const { path, value, expect } of writes) {
+    for (const [i, { path, value, expect }] of writes.entries()) {
         try {
-            if (expect !== undefined && !same(expect, readValue(path))) throw new Error("changed since");
-            writeValue(path, value);
+            if (expect !== undefined && !same(expect ?? null, held[i].value ?? null)) throw new Error("changed since");
+            if (expect === undefined || !same(expect, value)) writeValue(path, value);
             results.push({ path, ok: true, actual: value });
         } catch (error) {
             results.push({ path, ok: false, error: error.message });
@@ -113,7 +115,9 @@ export const bundlePictureUrl = () => "";
 export async function fetchBundleCatalog() {
     const have = received();
     const named = new Map(bundleNames.map(([name, code]) => [code, name]));
+    const items = await listed("items");
     return packCodes().map((code) => ({
+        items: (packs[code]?.gives ?? []).map(([item, amount]) => ({ item, amount, name: String(items[item]?.displayName ?? item).replace(/[_|]/g, " ") })),
         code,
         name: named.get(code) ?? `New pack (${code})`,
         owned: Number(have[code]) === 1 ? 1 : 0,
@@ -348,6 +352,61 @@ async function storageAction(kind, verb, item, character) {
     }
 }
 
+/*
+ * What the chest ("chests") and the shown character's inventory ("bags") hold, for Account > Storage.
+ * ponytail: an inventory's own limit (its pouches, talents, stamps) isn't worked out; the game keeps a bigger stack as it
+ * is, so both take what the game's chest does.
+ */
+const MOST = 2e9;
+const storageOf = (kind) => storages().at(kind === "chests" ? -1 : names().indexOf(nameInPlay()));
+export async function readSlots(kind) {
+    const storage = storageOf(kind);
+    const [asOf, defs, size] = [await listed("held-items"), await listed("items"), await storage.size()];
+    const { order, quantity } = slotsOf(storage);
+    return {
+        size: Math.min(size, order.length),
+        items: order.flatMap((item, slot) =>
+            isItem(item)
+                ? [{ item, slot, name: String(defs[item]?.displayName ?? item).replace(/[_|]/g, " ").trim(), amount: Number(quantity[slot]) || 0, most: asOf[item] ? 1 : MOST }]
+                : [],
+        ),
+    };
+}
+/** Every item a slot can hold, by name; a name two of them share gets the game's own word for it beside it. */
+export async function readAddable() {
+    const [asOf, defs] = [await listed("held-items"), await listed("items")];
+    const { compare } = new Intl.Collator("en", { numeric: true });
+    const all = Object.keys(asOf).map((item) => ({ item, name: String(defs[item].displayName).replace(/[_|]/g, " ").trim() }));
+    const count = new Map();
+    for (const { name } of all) count.set(name, (count.get(name) ?? 0) + 1);
+    return all.map((each) => ({ ...each, note: count.get(each.name) > 1 ? each.item : undefined })).sort((a, b) => compare(a.name, b.name));
+}
+export const setAmount = async (kind, slot, amount) => writeAll([{ path: storageOf(kind).path(`${kind === "chests" ? "ChestQuantity" : "ItemQuantity"}[${slot}]`), value: amount }]);
+/** Puts one of an item in the first free slot, with new stats, never the ones the slot was left with. Gives the slot. */
+export async function putItem(kind, item) {
+    const storage = storageOf(kind);
+    const size = await storage.size();
+    const as = (await listed("held-items"))[item];
+    const slots = slotsOf(storage);
+    const locks = kind === "bags" ? (readValue(`PlayerDATABASE.${nameInPlay()}.LockedSlots`) ?? []) : [];
+    const slot = roomIn(slots, Math.min(size, slots.order.length)).find((at) => Number(locks[at]) !== 1);
+    if (slot === undefined) throw new Error("No free slot. Remove an item first.");
+    const added = typeof as === "object" ? as : { ...(as & 2 && { UQ1txt: 0 }), ...(as & 4 && { UQ2txt: 0 }) };
+    slots.order[slot] = item;
+    slots.quantity[slot] = 1;
+    slots.map[slot] = as ? { Speed: 0, Reach: 0, Weapon_Power: 0, STR: 0, AGI: 0, WIS: 0, LUK: 0, Defence: 0, ...added } : {};
+    await writeAll(slots.writes());
+    return slot;
+}
+/** Empties a slot; its stats go with the item. */
+export async function takeItem(kind, slot) {
+    const slots = slotsOf(storageOf(kind));
+    slots.order[slot] = "Blank";
+    slots.quantity[slot] = 0;
+    slots.map[slot] = {};
+    await writeAll(slots.writes());
+}
+
 export const executeCheatAction = async (action) => {
     const [, kind, step, item, character] = String(action).match(/^(bags|chests) (on|off|all)(?: (\S+))?(?: (.+))?$/) ?? [];
     if (kind) return storageAction(kind, step, item, character);
@@ -363,3 +422,5 @@ export const fetchCheatStates = async () => ({ data: new Proxy({}, { get: () => 
 export const fetchConfig = onlyInGame("This");
 export const saveConfigPart = onlyInGame("This");
 export const startupWith = onlyInGame("This");
+/** The game's pictures: the editor has none. */
+export const fetchGamePictures = async () => null;

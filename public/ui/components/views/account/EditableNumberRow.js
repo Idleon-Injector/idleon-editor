@@ -2,9 +2,12 @@
 // thumb.
 import van from "../../../vendor/van-1.6.0.js";
 import { edit } from "../../../../dock.js";
+import { inside } from "../../../../field.js";
 import { h, lineTarget, tool, valueRow } from "../../../../pieces.js";
+import { fieldOf } from "../../NumberInput.js";
 import { addLine, linesIn, openLines, set, track, whenChanged } from "../../../../store.js";
 import { resolveValue, toNodes } from "./accountShared.js";
+import { rowWords } from "./components/AccountRow.js";
 import { storedOf } from "./useFieldEditor.js";
 
 /* A row's value for its list's Set all, where the row holds several (a table's line). */
@@ -114,6 +117,17 @@ export const EditableNumberRow = ({
             button.disabled = Boolean(resolveValue(action.disabled));
         });
         line.extras.push(button);
+    }
+    if (inside.thing) {
+        const words = line.extras.filter((node) => node.classList.contains("press-values__label"));
+        const more = line.extras.filter((node) => !words.includes(node));
+        const own = h("div.press-number", {}, info, words);
+        Object.assign(line, { title: () => rowWords(own).title, sub: () => rowWords(own).sub });
+        // Picks and switches of its own (a card's tiers) stand over the field, buttons under it.
+        const [over, under] = [more.filter((node) => !node.matches(".tool")), more.filter((node) => node.matches(".tool"))];
+        line.extras = [];
+        own.append(...over, fieldOf(line, lineTarget(line), disabled), ...(under.length ? [h("div.press-buttons", {}, under)] : []));
+        return own;
     }
     const row = valueRow(lineTarget(line), { edit });
     const main = row.el.querySelector(".row__main");
