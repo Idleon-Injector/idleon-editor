@@ -58,6 +58,20 @@ await go("3d-printer"); await press("Copper Ore"); await one.locator(".field__in
 ok("a printer amount is a change", (await list()).includes("1,234"));
 await page.locator("#screen .row__act--remove:visible").last().tap(); await wait(600);
 
+// A place with nothing in it says which one it is; one with a mob says the mob. Back takes an open list along.
+await go("breeding-fenceyard");
+ok("an empty slot has a name", /^Slot 2\s+Empty$/.test(await tile("Slot 2").innerText()), await tile("Slot 2").innerText());
+await press("Slot 2"); ok("and at the top of what it opens", /^Slot 2\s+Empty/.test(await one.innerText()), await one.innerText());
+if (!(await page.locator(".sheet").count())) await one.locator(".cell.pick:visible").first().tap();
+await wait(400); await page.locator(".sheet .entry", { hasText: "Frog" }).first().tap(); await wait(900);
+ok("a filled one is its mob", (await page.locator("#pages .press-tile:visible .press-tile__name").nth(1).innerText()).includes("Frog"), await page.locator("#pages .press-tile:visible").nth(1).innerText());
+await side.locator(".editor__undo").tap(); await wait(900); await unpress();
+ok("and Undo empties it", /^Slot 2\s+Empty$/.test(await tile("Slot 2").innerText()), await tile("Slot 2").innerText());
+await go("sushi-station"); await go("3d-printer"); await press("Sample 2"); await wait(400);
+ok("an empty sample opens its list", (await page.locator("dialog[open]").count()) === 1);
+await page.goBack(); await wait(1200);
+ok("Back closes it", (await page.locator("dialog[open]").count()) === 0);
+
 // The farm: a crop planted, grown and cleared.
 await go("farming"); await press("Plot 1"); await shot("held-plot");
 await side.locator(".cell.pick").first().tap(); await wait(400); await page.locator(".sheet .entry").nth(1).tap(); await wait(900);

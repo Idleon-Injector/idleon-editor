@@ -307,6 +307,7 @@ export function sheet(title, entries, { search = false } = {}) {
         box.remove();
         if (!document.body.classList.contains("by-key")) document.activeElement?.blur();
     });
+    addEventListener("hashchange", () => box.close(), { once: true }); // Back leaves the page, and its list with it
     document.body.append(box);
     try {
         box.showModal();

@@ -8,7 +8,7 @@ import { h, icon, setFor } from "../../../../../pieces.js";
 import { addLine, capture, isChanged, linesIn, takeBack, untilDone, whenChanged } from "../../../../../store.js";
 import { buildNodes, joinClasses, resolveValue } from "../accountShared.js";
 import { rowWords } from "./AccountRow.js";
-import { onOther, ownerOf, PressChoices as Choices, usePress as injectors } from "./PressPage.injector.js";
+import { onOther, ownerOf, PressChoices as Choices, PressHead as Head, PressTile as Tile, usePress as injectors } from "./PressPage.injector.js";
 
 export {
     ACCOUNT,
@@ -23,12 +23,32 @@ export {
     pictureAt,
     pictureIn,
     PressGrid,
-    PressHead,
     PressSwitch,
-    PressTile,
     stackBox,
     stepFor,
 } from "./PressPage.injector.js";
+
+// A place with nothing in it is called by its place ("Slot 3"), with "Empty" under it. And what is risky about a value
+// stands under its field once it is (draft.js banNote), so the injector's own warnings stay away.
+const isEmpty = (name) => typeof name === "function" && /^Empty( slot)?$/.test(name());
+export const PressTile = ({ name, note = null, search = "", bare = () => false, ...props }) =>
+    Tile({
+        ...props,
+        search,
+        name: typeof name === "function" ? () => (isEmpty(name) ? resolveValue(search) : name()) : name,
+        note: note && (() => (isEmpty(name) ? h("span.is-empty", {}, "Empty") : note())),
+        bare: () => isEmpty(name) || bare(),
+        warning: "",
+    });
+export const PressHead = ({ name, lines = [], ...props }) => {
+    const place = () => lines.findIndex((line) => resolveValue(line));
+    return Head({
+        ...props,
+        name: typeof name === "function" ? () => (isEmpty(name) ? resolveValue(lines[place()]) : name()) : name,
+        lines: typeof name === "function" ? lines.map((line, i) => () => (isEmpty(name) && i === place() ? "Empty" : resolveValue(line))) : lines,
+        warning: "",
+    });
+};
 
 export const usePress = (options) => Object.assign(injectors(options), { places: [] });
 
@@ -205,7 +225,6 @@ export const PressSide = ({ press, list, name, rest, detail, on = () => true }) 
             node.tabIndex = 0;
             tidyNote(node);
             node.classList.toggle("is-changed", node.itsLines?.().some(isChanged) ?? false);
-            node.title = textOf(node.querySelector(".press-tile__warning")); // what its sign says, for a mouse
         }
         show();
     });

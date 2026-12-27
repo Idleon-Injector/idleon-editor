@@ -32,6 +32,7 @@ await level(3000); await wait(400);
 ok("over 2,999 says so", (await main.locator(".row__warn").innerText()) === "Over 2,999 the game shadowbans the account.");
 await shot("safety-level");
 await level(2999); await wait(400);
+ok("and no other sign or words", !(await page.locator(".press-tile__warning, .is-warning").count()) && !/shadowban/i.test(await page.locator("#pages").innerText()));
 ok("2,999 says nothing", (await main.locator(".row__warn").innerText()) === "");
 await level(5000); await wait(400);
 await page.evaluate(() => (location.hash = "#/changes")); await wait(900);

@@ -9,6 +9,7 @@ Everything runs in your browser: your login and your save go between your phone 
 - Run it: `npx wrangler dev`
 - Test it: `node --test`
 - Phone tests (the editor in a phone-sized browser on a fake game server): `tests/phone/run.mjs`, setup and settings at its top
+- See it in your own browser on the fake game server, logged in with the test save: `node tests/phone/preview.mjs`
 - Every page saved (part of the phone tests, about 10 minutes): `tests/phone/pages.mjs`. Every line +1, to its max and to 0, every page button once, each saved and checked; failures it expects are in `pages-known.json`
 - A real round trip on a test account (the maintainer's injector test rigs only): `tests/phone/roundtrip.mjs`
 
