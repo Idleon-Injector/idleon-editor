@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asCharacter, draftChanges, fieldsToWrite, openDraft, readValue } from "./public/draft.js";
-import { executeCheatAction, readComputed, putItem } from "./public/ui/services/api.js";
+import { executeCheatAction, readComputed, putItem, takeItem } from "./public/ui/services/api.js";
 
 const list = (values) => ({ arrayValue: { values: values.map((v) => (typeof v === "number" ? { integerValue: String(v) } : { stringValue: v })) } });
 const json = (value) => ({ stringValue: JSON.stringify(value) });
@@ -138,4 +138,10 @@ test("an item the game has no picture for can't be added: in storage it hides th
     openDraft(save());
     await assert.rejects(putItem("chests", "SailTr1"), { message: "This item can't be added." });
     assert.deepEqual(draftChanges(), {});
+    // One the save has already can still go.
+    const own = save();
+    own.fields.ChestOrder.arrayValue.values[0] = { stringValue: "SailTr1" };
+    openDraft(own);
+    await takeItem("chests", 0);
+    assert.equal(draftChanges()["ChestOrder[0]"].to, "Blank");
 });

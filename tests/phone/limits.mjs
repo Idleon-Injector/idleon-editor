@@ -35,9 +35,10 @@ const pressed = ".press-side__one:not([hidden]) .field__input";
 await go(s, "clickers-orion"); await press("Feather Restart");
 await leave(pressed, "3", "30", "301"); await clean("30, then 301 and away");
 await unpress(); await press("Feathers");
-for (const texts of [["1e99", "1e999"], ["5", ""], ["5", "-5"]]) { await leave(pressed, ...texts); await clean(`"${texts.join('", "')}" and away`); }
+for (const texts of [["1e99", "1e999"], ["5", "K"], ["5", "-5"]]) { await leave(pressed, ...texts); await clean(`"${texts.join('", "')}" and away`); }
 await one.locator(".field__input").first().tap(); await one.locator(".field__input").first().pressSequentially("5"); await wait(400); await page.keyboard.press("Backspace"); await wait(400);
-ok("an emptied field stays empty to type in", (await one.locator(".field__input").first().inputValue()) === "", await one.locator(".field__input").first().inputValue()); await clean("an emptied field");
+ok("an emptied field stays empty to type in", (await one.locator(".field__input").first().inputValue()) === "", await one.locator(".field__input").first().inputValue());
+await one.locator(".field__input").first().blur(); await wait(300); await has("and it keeps the number it had last", "OptLacc[253]", 5); await undo();
 await unpress();
 await go(s, "storage"); await page.locator("#pages .press-tile:visible").first().tap(); await wait(300);
 await leave(pressed, "12", "12.5"); await clean("half an item"); await unpress();

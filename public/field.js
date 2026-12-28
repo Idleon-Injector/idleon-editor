@@ -54,13 +54,13 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
         const refused = await set(all, to, as);
         onItsWay -= 1;
         if (keys()[0] !== all[0]) return refused;
-        typedAs = { text, value: now(all[0]) };
+        typedAs = { text: text === undefined ? text : input.value, value: now(all[0]) };
         // Not about a number typed over since.
         if (refused && (text === undefined || input.value === text)) say(refused.replace(/^max (?=\d)/, "Max is "));
         update();
         return refused;
     }
-    /* A refused number, or none at all, leaves nothing of the digits typed before it. */
+    /* A refused number leaves nothing of the digits typed before it. */
     async function goBack(copies) {
         onItsWay += 1;
         await putBack(copies);
@@ -142,8 +142,12 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
         const text = noCommas(input.value).replace(",", ".").replace(/[^\d.kmbtqe+-]/gi, "").toUpperCase().slice(0, 24);
         if (text !== input.value) input.value = text;
         size();
-        // A letter alone ("K") isn't 0.
-        if (!/\d/.test(text)) return refuse(/[A-Z]/.test(text) ? "That isn't a number." : "");
+        // A letter alone ("K") isn't 0. Emptied, it keeps the number it had last, and stays empty to type in.
+        if (/^[^\dA-Z]*$/.test(text)) {
+            typedAs = { text, value: now(all[0]) };
+            return say();
+        }
+        if (!/\d/.test(text)) return refuse("That isn't a number.");
         const value = parseNumber(text);
         if (value === null || !Number.isFinite(value)) return refuse("That isn't a number.");
         if (!big && !float && !Number.isInteger(value)) return refuse("Whole numbers only.");
