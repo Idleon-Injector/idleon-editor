@@ -138,6 +138,8 @@ const beforePurchases = (s) =>
         await keepBackup({ ...save, savedAt: "2026-01-01T00:00:00.000001Z" });
         return { packs: packs.length, gems };
     });
+/* The editor has read the account's save. */
+const saveRead = (s) => s.page.waitForFunction(async () => Boolean((await import("/store.js")).save), null, { timeout: 60000 });
 /* Saves through the save screen, as a player does. Gives what the screen said. */
 async function saveScreen(s) {
     await s.page.evaluate(() => (location.hash = "#/save"));
@@ -179,7 +181,7 @@ try {
 
     // 1. The editor writes the mix.
     s = await start({ realLogin: login.refresh, names: login.names });
-    await s.page.waitForSelector(".worlds, .home, nav", { timeout: 30000 });
+    await saveRead(s);
     await s.wait(2000);
     const before = (await readCloud(login)).fields;
     const mix = await edit(s, MIX);
@@ -229,6 +231,8 @@ try {
     // What the game holds now, for the places the editor wrote, before it saves.
     const check = await play.evaluate(() => window.checkSave());
     report.steps.push({ step: "checkSave", total: check.total, problems: check.problems, gameVersion: check.gameVersion });
+    // A character in the cauldron levels its bubble for as long as the game runs: what the game loaded with.
+    const bubbles = await play.evaluate(() => JSON.parse(JSON.stringify(window.__idleon_cheats__["com.stencyl.Engine"].engine.gameAttributes.h.CauldronInfo.slice(0, 4))));
     log("checkSave:", check.total, "problems", check.problems.slice(0, 5).map((p) => p.path + " " + p.what).join("; "));
 
     // 3. The game's own save keeps every edit.
@@ -249,6 +253,9 @@ try {
         else if (/^(ChestQuantity|ItemQTY_\d+)\[\d+\]$/.test(path) && now > 0 && now < to) {
             stayed.push(path);
             log(`the game used some: ${path} is ${now}, the editor wrote ${to}`);
+        } else if (/^CauldronInfo\[[0-3]\]/.test(path) && at({ CauldronInfo: { stringValue: JSON.stringify(bubbles) } }, path) >= to && now > to) {
+            stayed.push(path);
+            log(`the game went on from it: ${path} was ${at({ CauldronInfo: { stringValue: JSON.stringify(bubbles) } }, path)} in the game, is ${now}, the editor wrote ${to}`);
         } else problem(`after the game's save: ${path} is ${JSON.stringify(now)?.slice(0, 80)}, the editor wrote ${JSON.stringify(to)?.slice(0, 80)}`);
     }
     report.steps.push({ step: "game save", kept: stayed.length, of: Object.keys(mix.changes).length });
@@ -261,7 +268,7 @@ try {
     game = undefined;
     await wait(5000);
     await s.page.reload();
-    await s.page.waitForSelector(".worlds, .home, nav", { timeout: 30000 });
+    await saveRead(s);
     await s.wait(2000);
     const bought = await beforePurchases(s);
     log("backup without", bought.packs, "packs and", bought.gems, "paid gems");
