@@ -231,8 +231,6 @@ try {
     // What the game holds now, for the places the editor wrote, before it saves.
     const check = await play.evaluate(() => window.checkSave());
     report.steps.push({ step: "checkSave", total: check.total, problems: check.problems, gameVersion: check.gameVersion });
-    // A character in the cauldron levels its bubble for as long as the game runs: what the game loaded with.
-    const bubbles = await play.evaluate(() => JSON.parse(JSON.stringify(window.__idleon_cheats__["com.stencyl.Engine"].engine.gameAttributes.h.CauldronInfo.slice(0, 4))));
     log("checkSave:", check.total, "problems", check.problems.slice(0, 5).map((p) => p.path + " " + p.what).join("; "));
 
     // 3. The game's own save keeps every edit.
@@ -246,6 +244,7 @@ try {
     if (cloud.updateTime === savedAt) throw new Error(`The game didn't save within ${GAME_SAVE_MINUTES} minutes.`);
     log("the game saved");
     const stayed = [];
+    const rose = (path) => at(cloud.fields, path) - at(written, path);
     for (const [path, to] of Object.entries(mix.changes)) {
         const now = at(cloud.fields, path);
         if (same(now, to)) stayed.push(path);
@@ -253,9 +252,11 @@ try {
         else if (/^(ChestQuantity|ItemQTY_\d+)\[\d+\]$/.test(path) && now > 0 && now < to) {
             stayed.push(path);
             log(`the game used some: ${path} is ${now}, the editor wrote ${to}`);
-        } else if (/^CauldronInfo\[[0-3]\]/.test(path) && at({ CauldronInfo: { stringValue: JSON.stringify(bubbles) } }, path) >= to && now > to) {
+            // Once a day, as its shops restock, the game raises the first bubble of the cauldrons by one same number (N.js,
+            // KrukBubblesDaily): that of a cauldron the editor left alone says by how much.
+        } else if (/^CauldronInfo\[0\]\[0\]$/.test(path) && rose(path) > 0 && rose(path) === rose("CauldronInfo[1][0]")) {
             stayed.push(path);
-            log(`the game went on from it: ${path} was ${at({ CauldronInfo: { stringValue: JSON.stringify(bubbles) } }, path)} in the game, is ${now}, the editor wrote ${to}`);
+            log(`the game's daily levels: ${path} is ${now}, the editor wrote ${to}`);
         } else problem(`after the game's save: ${path} is ${JSON.stringify(now)?.slice(0, 80)}, the editor wrote ${JSON.stringify(to)?.slice(0, 80)}`);
     }
     report.steps.push({ step: "game save", kept: stayed.length, of: Object.keys(mix.changes).length });

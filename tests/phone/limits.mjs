@@ -29,6 +29,20 @@ for (const [route, name, path, over, limit, most] of [
   if (path) await has(`${name}: ${limit} is in the draft`, path, most);
   await undo(); await clean(`${name} after Undo`); await unpress();
 }
+// Left in the same moment, before the page has answered: nothing of a refused number stays, nor of what was typed before it.
+const leave = async (sel, ...texts) => { await page.evaluate(([sel, texts]) => { const input = [...document.querySelectorAll(sel)].find((node) => node.offsetParent); input.focus(); for (const text of texts) { input.value = text; input.dispatchEvent(new Event("input", { bubbles: true })); } input.blur(); }, [sel, texts]); await wait(900); };
+const pressed = ".press-side__one:not([hidden]) .field__input";
+await go(s, "clickers-orion"); await press("Feather Restart");
+await leave(pressed, "3", "30", "301"); await clean("30, then 301 and away");
+await unpress(); await press("Feathers");
+for (const texts of [["1e99", "1e999"], ["5", ""], ["5", "-5"]]) { await leave(pressed, ...texts); await clean(`"${texts.join('", "')}" and away`); }
+await one.locator(".field__input").first().tap(); await one.locator(".field__input").first().pressSequentially("5"); await wait(400); await page.keyboard.press("Backspace"); await wait(400);
+ok("an emptied field stays empty to type in", (await one.locator(".field__input").first().inputValue()) === "", await one.locator(".field__input").first().inputValue()); await clean("an emptied field");
+await unpress();
+await go(s, "storage"); await page.locator("#pages .press-tile:visible").first().tap(); await wait(300);
+await leave(pressed, "12", "12.5"); await clean("half an item"); await unpress();
+await go(s, "player-levels"); await press("Smithing level");
+await type("99999999999999999999"); ok("a level past what counts exactly is refused", (await said()) === "That isn't a number.", await said()); await clean("a level of 20 digits"); await unpress();
 await go(s, "cooking-meals"); await page.locator("#pages .press-tile:visible").first().tap(); await wait(300);
 await type("999"); ok("a meal: 999 is refused", (await said()) === "Max is 300", await said()); await clean("a meal at 999");
 await type("300"); await has("a meal: 300 is taken", "Meals[0][0]", 300); await undo();
@@ -53,6 +67,17 @@ ok("Set all: 5000 says Feather Restart's limit", (await s.text(".editor__note"))
 await bar.fill("7"); await wait(900);
 const set = await draft(page); ok("Set all: 7 reaches the upgrades", Object.keys(set).length >= 7 && Object.values(set).every((to) => Number(to) === 7), JSON.stringify(set));
 await page.locator(".editor .editor__undo").tap(); await wait(900); await clean("Set all after Undo");
+await leave(".editor .field__input", "5000"); await clean("Set all at 5000 and away");
+
+// A level that goes down writes its EXP along; taking the level back leaves the EXP set by itself.
+await go(s, "hole-caverns");
+const strings = await page.evaluate(async () => {
+  const st = await import("/store.js"), changes = async () => Object.entries((await import("/draft.js")).draftChanges()).map(([path, { to }]) => `${path}=${to}`).join();
+  const [level, exp] = ["Level", "EXP"].map((word) => st.openLines().find((line) => line.key.endsWith(`C string|${word}`)));
+  await st.set([exp], 500); await st.set([level], 0); await st.takeBack([level]); const left = await changes();
+  await st.set([level], 0); await st.takeBack([level, exp]); return [left, await changes()];
+});
+ok("a level taken back leaves its EXP's own change", /^Holes\[19\]\[1\]=500$/.test(strings[0]), strings[0]); ok("both taken back leave nothing", !strings[1], strings[1]);
 
 // A save that holds more than the limit: it may come down, also to a number still over it, never up.
 const old = s.g.fields.Divinity; const values = structuredClone(old);

@@ -388,6 +388,8 @@ export async function putItem(kind, item) {
     const storage = storageOf(kind);
     const size = await storage.size();
     const as = (await listed("held-items"))[item];
+    // It has no picture in the game, or nothing holds it: in a slot it would hide the game's own windows.
+    if (as === undefined) throw new Error("This item can't be added.");
     const slots = slotsOf(storage);
     const locks = kind === "bags" ? (readValue(`PlayerDATABASE.${nameInPlay()}.LockedSlots`) ?? []) : [];
     const slot = roomIn(slots, Math.min(size, slots.order.length)).find((at) => Number(locks[at]) !== 1);

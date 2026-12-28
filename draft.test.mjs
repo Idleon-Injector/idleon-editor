@@ -300,6 +300,26 @@ test("knows the packs the game's server marked as bought", () => {
     assert.deepEqual(["bun_i", "bun_c", "bun_z", "Copper", undefined].map(boughtPack), [true, false, false, false, false]);
 });
 
+test("a draft kept from before the pages had limits: a number over one is left out, one the save is above may still come down", () => {
+    const read = save();
+    read.fields.Divinity = { arrayValue: { values: Array(40).fill(int(5000)) } };
+    read.fields.Meals = { stringValue: "[[30,10,400]]" };
+    read.fields.OptLacc = { arrayValue: { values: Array(300).fill(int(7)) } };
+    const kept = {
+        "Divinity[25]": { from: 5000, to: 4000 },
+        "Divinity[26]": { from: 5000, to: 9000 },
+        "Meals[0][0]": { from: 30, to: 1e18 },
+        "Meals[0][1]": { from: 10, to: 300 },
+        "Meals[0][2]": { from: 400, to: 500 },
+        "OptLacc[253]": { from: 7, to: 1e18 },
+        "OptLacc[258]": { from: 7, to: 301 },
+        "OptLacc[262]": { from: 7, to: 1e16 },
+        "OptLacc[264]": { from: 7, to: 1e15 },
+    };
+    assert.deepEqual(openDraft(read, kept), ["Meals[0][0]", "Meals[0][2]", "OptLacc[258]", "OptLacc[262]"]);
+    assert.deepEqual(Object.keys(draftChanges()), ["Divinity[25]", "Divinity[26]", "Meals[0][1]", "OptLacc[253]", "OptLacc[264]"]);
+});
+
 test("finds a broken value about to be written, but not one the save had already", () => {
     const fields = {
         ItemQTY_0: { arrayValue: { values: [int(1), int(2)] } },

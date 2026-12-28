@@ -126,9 +126,17 @@ function find({ all, character }) {
     return undefined;
 }
 
+// The most the save can take where the game has no max: more ends as Infinity in it. The pages refuse it as it is typed
+// (accountShared.js GODS_LIMIT and ORION_LIMIT, 1-orion.js, 2-meals.js); a draft kept from before they did may hold it.
+const MOST = [
+    [/^Divinity\[25\]$/, 1000],
+    [/^OptLacc\[258\]$/, 300],
+    [/^OptLacc\[(25[4-7]|259|26[0-24])\]$/, 1e15],
+    [/^Meals\[0\]\[\d+\]$/, 300],
+];
 /**
  * Starts over on a save just read. Changes kept from before go on top of it; the ones it already holds drop out. Gives
- * the places of the ones it had to leave out because they could cost gems the player paid for.
+ * the places of the ones it had to leave out: they could cost gems the player paid for, or are over what the save can take.
  */
 export function openDraft(read, kept = {}) {
     const left = [];
@@ -156,6 +164,11 @@ export function openDraft(read, kept = {}) {
         const holder = at(original(key), way.slice(0, -1));
         // Its place is gone: the game rebuilt that part since.
         if (now === undefined && !(from === undefined && holder && typeof holder === "object")) continue;
+        // One the save holds above it already may still come down.
+        if (!raw && MOST.some(([place, most]) => place.test(path) && Number(to) > most) && !(Number(to) < Number(now))) {
+            left.push(path);
+            continue;
+        }
         // What was added to and taken off a list of names, not the whole list: the game may have changed it since.
         const merge = (was, wanted, held) =>
             [...new Set([...held, ...wanted.filter((name) => !was.includes(name))])].filter(

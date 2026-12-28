@@ -69,7 +69,11 @@ export async function openSave(next) {
     const left = openDraft(next, kept.changes);
     marks = kept.marks ?? {};
     others = kept.others ?? {};
-    notice = left.length ? "Your waiting gem number was left out, so no bought gems get lost." : "";
+    const high = left.filter((path) => path !== "GemsOwned").length;
+    notice = [
+        high < left.length && "Your waiting gem number was left out, so no bought gems get lost.",
+        high && `${high} number${high === 1 ? "" : "s"} left out: too high for your save.`,
+    ].filter(Boolean).join(" ");
     if (!(state.who < next.names.length)) state.who = 0;
     mounted.forEach((page) => page.el.remove());
     mounted.clear();
@@ -378,8 +382,10 @@ export const set = (lines, to, bulk) =>
             // Back to what the save holds goes back exactly, even where the page rounds what it writes (85.4 fish).
             else if (isChanged(line) && !back) markLine(line, paths, bulk);
             else {
-                putBackPaths(all.filter((path) => !isShared(path)));
+                // What another line wrote there too stays its change (a level's EXP, set by itself).
                 delete marks[line.key];
+                const theirs = new Set(Object.values(marks).flatMap((mark) => mark.paths));
+                putBackPaths(all.filter((path) => !isShared(path) && !theirs.has(path)));
                 wentBack = true;
             }
         }

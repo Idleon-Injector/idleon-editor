@@ -49,18 +49,25 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
        changes some other way: "1.1" on the way to 1.1M is 1 to a whole number. */
     let onItsWay = 0;
     let typedAs = {};
-    async function apply(to, text) {
-        const [first] = keys();
-        const all = keys();
+    async function apply(to, text, all = keys(), as = bulk()) {
         onItsWay += 1;
-        const refused = await set(all, to, bulk());
+        const refused = await set(all, to, as);
         onItsWay -= 1;
-        if (keys()[0] !== first) return;
-        typedAs = { text, value: now(first) };
+        if (keys()[0] !== all[0]) return refused;
+        typedAs = { text, value: now(all[0]) };
         // Not about a number typed over since.
         if (refused && (text === undefined || input.value === text)) say(refused.replace(/^max (?=\d)/, "Max is "));
         update();
         return refused;
+    }
+    /* A refused number, or none at all, leaves nothing of the digits typed before it. */
+    async function goBack(copies) {
+        onItsWay += 1;
+        await putBack(copies);
+        onItsWay -= 1;
+        if (keys()[0] !== copies[0][0]) return;
+        typedAs = { text: input.value, value: now(copies[0][0]) };
+        update();
     }
 
     /* One press is one step; holding runs, and runs faster. */
@@ -118,10 +125,17 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
         input.placeholder = look.same ? "" : look.now;
         size();
     }
+    let turn = 0;
     async function typed() {
         // Pressed for its thousands without being in the field.
         if (document.activeElement !== input) before = copyChanges(keys());
-        const [{ big, float }] = keys();
+        // Also once the field is left or holds another target: what this typing changed is still its to put back.
+        const [mine, from, all, as] = [(turn += 1), before, keys(), bulk()];
+        const refuse = (words) => {
+            say(words);
+            return goBack(from);
+        };
+        const [{ big, float }] = all;
         const low = least();
         // Every field reads the game's short way ("1.2M", "8.44Q") and commas between the thousands. A comma that may be a
         // decimal one stays a decimal point where the number can have one, and is refused where it can't.
@@ -129,28 +143,28 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
         if (text !== input.value) input.value = text;
         size();
         // A letter alone ("K") isn't 0.
-        if (!/\d/.test(text)) return say(/[A-Z]/.test(text) ? "That isn't a number." : "");
+        if (!/\d/.test(text)) return refuse(/[A-Z]/.test(text) ? "That isn't a number." : "");
         const value = parseNumber(text);
-        if (value === null || !Number.isFinite(value)) return say("That isn't a number.");
-        if (!big && !float && !Number.isInteger(value)) return say("Whole numbers only.");
-        if (value < low) return say(`Lowest is ${number(low)}`);
-        const most = Math.max(...keys().map(mostOf));
-        if (value > most) {
-            say(`Max is ${number(most)}`);
-            return putBack(before);
-        }
+        if (value === null || !Number.isFinite(value)) return refuse("That isn't a number.");
+        if (!big && !float && !Number.isInteger(value)) return refuse("Whole numbers only.");
+        if (value < low) return refuse(`Lowest is ${number(low)}`);
+        const most = Math.max(...all.map(mostOf));
+        if (value > most) return refuse(`Max is ${number(most)}`);
         say();
         const own = input.value;
-        const enter = () => apply((line) => Math.min(value, mostOf(line)), own);
-        // Over a limit, the digits typed before don't stay behind. Then once more from where it was: a number the save
-        // holds above it may still come down to one that is above it too.
-        if (!isOver(await enter()) || input.value !== own) return;
-        await putBack(before);
-        if (input.value !== own) return;
+        const enter = () => apply((line) => Math.min(value, mostOf(line)), own, all, as);
+        // Over a limit it is put back, then tried once more from where it was: a number the save holds above it may still
+        // come down to one that is above it too.
+        const refused = await enter();
+        if (!refused || turn !== mine) return;
+        // Of many, those the page takes keep it when another is refused for a reason of its own.
+        if (!isOver(refused)) return all.length === 1 ? goBack(from) : undefined;
+        await goBack(from);
+        if (turn !== mine) return;
         const stays = isOver(await enter());
-        if (input.value !== own) return;
-        if (stays) await putBack(before);
-        else say();
+        if (turn !== mine) return;
+        if (stays) await goBack(from);
+        else if (input.value === own) say();
     }
     input.addEventListener("focus", () => {
         before = copyChanges(keys());
