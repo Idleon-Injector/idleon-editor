@@ -66,6 +66,9 @@ const brand = () =>
 /* The injector's Discord, its mark alone, as on the injector's footer. */
 const discord = () =>
     h("a.discord", { href: "https://discord.gg/ySH2Rfk7SN", target: "_blank", rel: "noopener", "aria-label": "Discord", title: "Discord" }, icon("discord"));
+/* Beside it where there is room: this site's own code. */
+const outside = () =>
+    h("div.bar__end", {}, discord(), h("a.discord", { href: "https://github.com/Idleon-Injector/idleon-editor", target: "_blank", rel: "noopener", "aria-label": "The code on GitHub", title: "The code on GitHub" }, icon("github")));
 
 /* A page's top: its way back wears its world's code, as the injector's sidebar does. */
 function pageTop(page) {
@@ -326,7 +329,7 @@ function homeScreen() {
     };
     const gems = numberIn(save, "GemsOwned");
     screen.append(
-        h("header.bar", {}, brand(), h("div.bar__end", {}, discord(), h("button.plain", { type: "button", onclick: leave }, "Log out"))),
+        h("header.bar", {}, brand(), h("div.bar__end", {}, outside(), h("button.plain", { type: "button", onclick: leave }, "Log out"))),
         h(
             "div.account",
             {},
@@ -998,7 +1001,7 @@ function loginScreen() {
                           h("p.small", {}, `Updated ${ago(NEWS[0].date).toLowerCase() || shortDate(NEWS[0].date)}. `, h("a.news-link", { href: "#/news" }, "What's new")),
                           h("p.small", {}, "Not made by or connected to the game's developer."),
                       ),
-                      discord(),
+                      outside(),
                   ),
               ),
     );

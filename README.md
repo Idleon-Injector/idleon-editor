@@ -1,10 +1,10 @@
 # Idleon editor
 
-Edit your Legends of Idleon save from your phone. Not made by or connected to the game's developer.
+Edit your Legends of Idleon save in the browser, on phone and PC: https://idleon-editor.com. Not made by or connected to the game's developer.
 
 Everything runs in your browser: your login and your save go between your phone and the game's own servers. Only an Apple login passes through this site's own relay (`worker.js`), which keeps nothing.
 
-**Status:** being built. It opens any account.
+Something broke, or you want to use it with the game running? Ask on [Discord](https://discord.gg/ySH2Rfk7SN), or see the [Idleon Injector](https://github.com/Idleon-Injector/Idleon-Injector).
 
 - Run it: `npx wrangler dev`
 - Test it: `node --test`
