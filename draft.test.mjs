@@ -313,6 +313,8 @@ test("finds a broken value about to be written, but not one the save had already
     assert.equal(brokenIn(fields, { Holes: { stringValue: "[[1],[2,null,null]]" } }), undefined, "Holes keeps gaps");
     assert.equal(brokenIn(fields, { Lv0_0: { arrayValue: { values: [int(6), { nullValue: null }, int(7)] } } }), undefined, "the save had that gap");
     assert.equal(brokenIn(fields, { CauldronInfo: { arrayValue: { values: [row(1), row(2), row(3), row(4), row(14, 20)] } } }), "A vial is above level 13.");
+    assert.equal(brokenIn(fields, { CauldronInfo: { stringValue: "[[1],[2],[3],[4],[5],[6],[1,2,3,4,null]]" } }), undefined, "nothing after the 4 liquids counts");
+    assert.equal(brokenIn(fields, { CauldronInfo: { stringValue: "[[1],[2],[3],[4],[5],[6],[1,2,null,4]]" } }), "A list has an empty place.");
     assert.equal(brokenIn(fields, { FarmPlot: { arrayValue: { values: Array(37).fill(row(0)) } } }), "Farming has more than 36 plots.");
     assert.equal(brokenIn(fields, { MoneyBANK: { doubleValue: 2.5 } }), undefined, "only item amounts are whole");
 });

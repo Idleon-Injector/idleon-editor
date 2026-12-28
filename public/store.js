@@ -335,6 +335,9 @@ export async function untilDone(start) {
     if (wrong) throw wrong;
 }
 
+// "Built here now. Refresh.": another change moved it under the page. There is no Refresh here, so the page reads again.
+const REFRESH = / Refresh\.$/;
+
 /**
  * Gives each line a value (`to`, or a function of the line). `bulk` ({ id, one, many }) names the one press that set
  * many. Back at what the save holds, everything the line wrote goes back with it (a stamp's max level).
@@ -381,7 +384,7 @@ export const set = (lines, to, bulk) =>
             }
         }
         staleOthers(new Set(wrote.map(([line]) => line.page)));
-        if (wentBack) return finish().then(() => refused);
+        if (wentBack || REFRESH.test(refused)) return finish().then(() => refused?.replace(REFRESH, ""));
         keepDraft();
         changed();
         return refused;
@@ -462,6 +465,7 @@ export const press = (button, { bulk, other }, task) =>
             }
         }
         staleOthers(new Set(pressed.map(([page]) => page.id)));
+        if (REFRESH.test(refused)) return finish().then(() => refused.replace(REFRESH, ""));
         tidyMarks();
         keepDraft();
         changed();

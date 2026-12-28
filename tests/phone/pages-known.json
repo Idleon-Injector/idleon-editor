@@ -11,6 +11,7 @@
   { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "Froggy Fields|\n", "why": "It chooses which slot to look at." },
   { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "Valley Of The Beans|\n", "why": "It chooses which slot to look at." },
   { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "Blunder Mountain Core|\n", "why": "It chooses which slot to look at." },
+  { "kind": "refusal", "page": "classes.royalarmory", "step": "max", "what": "Built here now", "line": "|Kills", "why": "An armory shelf set before it builds that outpost, which has no kills to set." },
   { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "Spore Meadows|Commander", "why": "An armory shelf set before it places the same unit." },
   { "kind": "design", "page": "classes.royalarmory", "what": "shows the new value, but the save didn't change", "line": "Spore Meadows|Militia", "why": "An armory shelf set before it places the same unit." },
   { "kind": "refusal", "page": "w3.printer", "what": "min 1", "why": "A sample is one or more; Clear empties a slot." },

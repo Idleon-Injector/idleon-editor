@@ -3,7 +3,8 @@
 // game's own cloud save must keep every edit; then the editor puts its backup from before back, and that is checked too.
 // Local only: it needs the maintainer's injector test rigs and test browser profiles (settings below). Never her own
 // account: it stops on any character name in NOT_MINE, and only ever uses the rigs' own ports.
-// Run: node roundtrip.mjs [1|2]  (no number: the first rig that's free). The game's window opens and closes by itself.
+// Run: node roundtrip.mjs [1|2]  (no number: the first rig that's free). The game opens and closes by itself, in a window unless
+// the rig starts it headless.
 // Writes roundtrip-<rig>.json where it runs.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -18,12 +19,12 @@ const RIGS = {
     2: { dir: IDLEON + ".scratch/ingame-test-2", profile: IDLEON + "browser-test/test-profile-2", web: 8082, cdp: 32125 },
 };
 const NOT_MINE = /luumii/i;
-// Where the character and PLAY are on the character screen, in the game window's own pixels (see a screenshot if
-// entering fails: roundtrip-select.png).
-const CHARACTER = [300, 560];
-const PLAY = [1310, 565];
+// Where the character and PLAY are on the character screen, as parts of the game's picture, whatever the window's size
+// (see a screenshot if entering fails: roundtrip-select.png).
+const CHARACTER = [0.07, 0.707];
+const PLAY = [0.947, 0.718];
 // What the editor changes: on each page, this many lines a player can change (+1, a switch flipped, the next pick).
-const MIX = { "w1.stamps": 3, "w2.bubbles": 2, "account.cards": 2, "w2.postoffice": 2, "w4.cooking.meals": 2, "w1.statues": 2, "account.storage": 2, "w5.gaming": 1 };
+const MIX = { "w1.stamps": 3, "w2.bubbles": 2, "account.cards": 2, "w2.postoffice": 2, "w4.cooking.meals": 2, "w1.statues": 2, "account.storage-tabs": 2, "w5.gaming": 1, "w2.islands": 1, "w5.divinity": 1 };
 const GAME_SAVE_MINUTES = 15;
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -98,7 +99,7 @@ const edit = async (s, mix) =>
         const done = [];
         for (const [id, count] of Object.entries(mix)) {
             const entry = pages.find((p) => p.id === id);
-            if (!entry) continue;
+            if (!entry) throw new Error(`No page ${id} any more: change MIX.`);
             // A character's own page: the first two characters, a line or more each.
             for (const who of entry.who ? [0, 1] : [0]) {
                 st.state.who = who;
@@ -205,10 +206,18 @@ try {
     const scene = () => play.evaluate(() => { try { return window.__idleon_cheats__["com.stencyl.Engine"].engine.scene.name; } catch { return null; } });
     for (let i = 0; i < 90 && (await scene()) !== "PlayerSelect"; i++) await wait(2000);
     await wait(6000);
+    const press = async ([across, down]) => {
+        const box = await play.evaluate(() => {
+            const [canvas] = [...document.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height);
+            const { x, y, width, height } = canvas.getBoundingClientRect();
+            return { x, y, width, height };
+        });
+        await play.mouse.click(box.x + across * box.width, box.y + down * box.height);
+    };
     for (let tries = 0; tries < 3 && (await scene()) === "PlayerSelect"; tries++) {
-        await play.mouse.click(...CHARACTER);
+        await press(CHARACTER);
         await wait(2000);
-        await play.mouse.click(...PLAY);
+        await press(PLAY);
         for (let i = 0; i < 15 && (await scene()) === "PlayerSelect"; i++) await wait(2000);
     }
     if ((await scene()) === "PlayerSelect") {

@@ -8,6 +8,7 @@ import { h, icon, setFor } from "../../../../../pieces.js";
 import { addLine, capture, isChanged, linesIn, takeBack, untilDone, whenChanged } from "../../../../../store.js";
 import { buildNodes, joinClasses, resolveValue } from "../accountShared.js";
 import { rowWords } from "./AccountRow.js";
+import { useFlips } from "./StateSwitch.js";
 import { onOther, ownerOf, PressChoices as Choices, PressHead as Head, PressTile as Tile, usePress as injectors } from "./PressPage.injector.js";
 
 export {
@@ -31,15 +32,22 @@ export {
 // A place with nothing in it is called by its place ("Slot 3"), with "Empty" under it. And what is risky about a value
 // stands under its field once it is (draft.js banNote), so the injector's own warnings stay away.
 const isEmpty = (name) => typeof name === "function" && /^Empty( slot)?$/.test(name());
-export const PressTile = ({ name, note = null, search = "", bare = () => false, ...props }) =>
+export const PressTile = ({ name, note = null, search = "", bare = () => false, flip = null, ...props }) =>
     Tile({
         ...props,
+        // Refused, it opens the thing: why stands by its switch.
+        flip: flip && (async () => (await flip()) && (props.press.open.val = props.id)),
         search,
         name: typeof name === "function" ? () => (isEmpty(name) ? resolveValue(search) : name()) : name,
         note: note && (() => (isEmpty(name) ? h("span.is-empty", {}, "Empty") : note())),
         bare: () => isEmpty(name) || bare(),
         warning: "",
     });
+/** The circle at a tile's end that turns its thing on or off, where a mouse points at it: the switch of its side. */
+export const tileSwitch = ({ disabled = () => false, shut = () => false, ...its }) => {
+    const { isOn, ask } = useFlips(its);
+    return { on: isOn, shut, flip: async () => (disabled() ? undefined : ask(!isOn())) };
+};
 export const PressHead = ({ name, lines = [], ...props }) => {
     const place = () => lines.findIndex((line) => resolveValue(line));
     return Head({

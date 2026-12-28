@@ -11,6 +11,9 @@ const mostOf = (line) => line.cap() ?? Infinity;
 /* A big number is typed the game's way: the digits, then one press for the thousands behind them. */
 const SUFFIXES = ["K", "M", "B", "T", "Q", "QQ"];
 
+/* A page's own limit, where the game has no max ("max 300": more breaks the save), said as the page throws it. */
+const isOver = (refused) => /^max \d/.test(refused ?? "");
+
 /**
  * `target()` gives what it changes: { keys: lines, cap }, or undefined for nothing now; `bulk()` the one press many lines
  * go by; `say(wrong)` shows why a number was refused ("" once it isn't); `next()` runs on Enter.
@@ -21,7 +24,7 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
     let before;
     const input = h("input.field__input", { type: "text", inputmode: "numeric", enterkeyhint: "next", autocomplete: "off" });
     const cap = h("span.field__cap");
-    const max = h("button.tool.tool--max", { type: "button", onclick: () => apply(target().cap) }, "Max");
+    const max = h("button.tool.tool--max", { type: "button", onclick: () => (say(), apply(target().cap)) }, "Max");
     const lower = stepButton("minus", -1);
     const raise = stepButton("plus", 1);
     const suffixes = h(
@@ -42,17 +45,22 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
         tell(wrong);
         input.classList.toggle("is-wrong", Boolean(wrong));
     };
-    /* While a typed number is on its way to the rows, the field keeps what was typed. */
+    /* While a typed number is on its way to the rows, the field keeps what was typed; after that too, until its value
+       changes some other way: "1.1" on the way to 1.1M is 1 to a whole number. */
     let onItsWay = 0;
-    async function apply(to) {
+    let typedAs = {};
+    async function apply(to, text) {
         const [first] = keys();
         const all = keys();
         onItsWay += 1;
         const refused = await set(all, to, bulk());
         onItsWay -= 1;
         if (keys()[0] !== first) return;
+        typedAs = { text, value: now(first) };
+        // Not about a number typed over since.
+        if (refused && (text === undefined || input.value === text)) say(refused.replace(/^max (?=\d)/, "Max is "));
         update();
-        if (refused) say(refused);
+        return refused;
     }
 
     /* One press is one step; holding runs, and runs faster. */
@@ -61,6 +69,7 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
         let ran = 0;
         const step = (size) => {
             const low = least();
+            say();
             apply((line) => {
                 const held = now(line) ?? 0;
                 const one = line.big ? formattedStep(held) : 1;
@@ -109,7 +118,9 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
         input.placeholder = look.same ? "" : look.now;
         size();
     }
-    function typed() {
+    async function typed() {
+        // Pressed for its thousands without being in the field.
+        if (document.activeElement !== input) before = copyChanges(keys());
         const [{ big, float }] = keys();
         const low = least();
         // Every field reads the game's short way ("1.2M", "8.44Q") and commas between the thousands. A comma that may be a
@@ -117,7 +128,8 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
         const text = noCommas(input.value).replace(",", ".").replace(/[^\d.kmbtqe+-]/gi, "").toUpperCase().slice(0, 24);
         if (text !== input.value) input.value = text;
         size();
-        if (!text || text === "-" || text === ".") return say();
+        // A letter alone ("K") isn't 0.
+        if (!/\d/.test(text)) return say(/[A-Z]/.test(text) ? "That isn't a number." : "");
         const value = parseNumber(text);
         if (value === null || !Number.isFinite(value)) return say("That isn't a number.");
         if (!big && !float && !Number.isInteger(value)) return say("Whole numbers only.");
@@ -128,7 +140,17 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
             return putBack(before);
         }
         say();
-        apply((line) => Math.min(value, mostOf(line)));
+        const own = input.value;
+        const enter = () => apply((line) => Math.min(value, mostOf(line)), own);
+        // Over a limit, the digits typed before don't stay behind. Then once more from where it was: a number the save
+        // holds above it may still come down to one that is above it too.
+        if (!isOver(await enter()) || input.value !== own) return;
+        await putBack(before);
+        if (input.value !== own) return;
+        const stays = isOver(await enter());
+        if (input.value !== own) return;
+        if (stays) await putBack(before);
+        else say();
     }
     input.addEventListener("focus", () => {
         before = copyChanges(keys());
@@ -158,7 +180,7 @@ export function numberField({ target, bulk = () => undefined, say: tell, next = 
         lower.disabled = keys().every((key) => now(key) <= least());
         raise.disabled = keys().every((key) => now(key) >= mostOf(key));
         max.disabled = raise.disabled;
-        const typing = onItsWay > 0 || (document.activeElement === input && parseNumber(input.value) === now(keys()[0]));
+        const typing = onItsWay > 0 || (document.activeElement === input && input.value === typedAs.text && now(keys()[0]) === typedAs.value);
         if (!typing && !input.classList.contains("is-wrong")) show();
     }
     return {

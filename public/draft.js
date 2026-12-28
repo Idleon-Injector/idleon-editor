@@ -384,6 +384,8 @@ export const boughtPack = (code) => /^b[aiou]n_\w$/.test(code) && Number(plain(s
 const AMOUNTS = /^(ItemQTY_\d+|ChestQuantity|EquipQTY_\d+)$/;
 // Lists the game keeps gaps in: Holes[9] holds its later slots empty until their features open.
 const GAPS = new Set(["Holes"]);
+// Lists longer than what the game keeps in them, by place, with the length that counts: the 4 liquids.
+const USED = new Map([["CauldronInfo[6]", 4]]);
 const valueIn = (raw) => (isJson(raw) ? JSON.parse(raw.stringValue) : plain(raw));
 /** Each broken place in one key's value, with what a player is told about it. */
 function problemsIn(key, value) {
@@ -401,7 +403,7 @@ function problemsIn(key, value) {
             const filled = node.filter((entry) => entry !== null && entry !== undefined);
             const numbers = filled.every((entry) => typeof entry === "number");
             if (filled.length < node.length && filled.length && (Array.isArray(filled[0]) || !GAPS.has(key)) && (numbers || filled.every(Array.isArray)))
-                node.forEach((entry, i) => entry ?? add(`${path}[${i}]`, "A list has an empty place."));
+                node.slice(0, USED.get(path)).forEach((entry, i) => entry ?? add(`${path}[${i}]`, "A list has an empty place."));
         }
         for (const [step, entry] of Object.entries(node)) walk(entry, `${path}[${step}]`);
     };

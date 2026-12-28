@@ -1,4 +1,4 @@
-Copied from the Idleon Injector, commit 6dcd32bd2db356477e61cb7c0f5338a22b695282, under its licence (below). Don't edit these here:
+Copied from the Idleon Injector, commit 6230efb116bd4d761ce4d4616f21b475c30b8f68, under its licence (below). Don't edit these here:
 
 - assets/icons.js
 - components/Loader.js
@@ -32,6 +32,7 @@ Copied from the Idleon Injector, commit 6dcd32bd2db356477e61cb7c0f5338a22b695282
 - components/views/account/royalOutposts.js
 - components/views/account/spiceNames.js
 - components/views/account/useFieldEditor.injector.js
+- components/windowSize.js
 - menu/cheatIndex.js
 - menu/menuSearch.js
 - menu/playerWords.js
@@ -127,7 +128,7 @@ Copied from the Idleon Injector, commit 6dcd32bd2db356477e61cb7c0f5338a22b695282
 - pages/world-7/zenith-market/zenith-market.js
 - services/changeWords.js
 - utils/index.js
-- utils/numberFormat.injector.js
+- utils/numberFormat.js
 - vendor/van-1.6.0.js
 
 ## Licence

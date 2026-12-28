@@ -58,6 +58,8 @@ for (const [name, give] of Object.entries(maps)) {
 }
 
 const items = {};
+/* The game's pictures, by its own list of its files. */
+const pictures = new Set([...game.matchAll(/assets%2Fdata%2F(\w+)\.png/g)].map(([, name]) => name));
 /* What a bag or chest slot can hold (the injector's helpers/storageSlots.js, isHeld): 0 for what stacks, and equipment by
    what the game gives a new piece: 1, more for each of its own two bonuses (2, 4), or a keychain's bonuses at their best. */
 const heldItems = {};
@@ -69,6 +71,8 @@ const inAnvil = (isOut) => lists.ItemToCraftNAME().flatMap((tab, i) => tab.filte
 const isOut = new Set(inAnvil(true));
 const notOut = new Set(inAnvil(false).filter((id) => !isOut.has(id)));
 const heldAs = (id, item) => {
+    // One without a picture hides the game's own windows once it is in storage (the injector's saveCopy.js, checkWindows).
+    if (!pictures.has(id)) return undefined;
     const type = String(item.typeGen);
     if (COUNTED.includes(id) || notOut.has(id) || item.Type === "DUNGEON_EVAPORATE") return undefined;
     if (/^(NothingERROR|aError|aRecipe|aTalentBook|dCard)$|^aObol/.test(type) || /^(filler|error|replace_me|dontfill)/i.test(item.displayName)) return undefined;
@@ -147,10 +151,9 @@ function packsOf(game) {
     return packs;
 }
 write("packs", packsOf(game));
-// The packs the game sells: those with a picture in its files (its asset list is in N.js). One without is listed but
+// The packs the game sells: those with a picture in its files. One without is listed but
 // not out yet (Robot Pack in v146), as the injector's catalog says (helpers/bundles.js, notOutYet).
 const OFFER_CARDS = { bon_w: 0, bon_x: 1, bon_y: 2 };
-const pictures = new Set([...game.matchAll(/assets%2Fdata%2F(\w+)\.png/g)].map(([, name]) => name));
 const released = [...new Set([...game.matchAll(/"(b[aiou]n_\w)"/g)].map(([, code]) => code))]
     .filter((code) => pictures.has(code in OFFER_CARDS ? `OffersBG${OFFER_CARDS[code]}` : code))
     .sort();

@@ -130,3 +130,9 @@ test("a chest off moves what was in its slots", async () => {
     await executeCheatAction("chests off InvStorage2");
     assert.deepEqual(draftChanges(), {});
 });
+
+test("an item the game has no picture for can't be added: in storage it hides the game's windows", async () => {
+    const { default: held } = await import("./public/game/held-items.js");
+    assert.ok("Copper" in held);
+    for (const item of ["SailTr1", "W6item1", "W7item0", "DungRNG0", "DungWeaponBow1"]) assert.ok(!(item in held), item);
+});

@@ -18,7 +18,7 @@ const chest = held("ChestOrder").map(String);
 await press("Copper Ore"); await field("Amount").fill("1.2M"); await wait(400);
 ok("1.2M is read as typed", (await field("Amount").inputValue()) === "1.2M" && /1,200,000/.test(await tile("Copper Ore").innerText()), await tile("Copper Ore").innerText());
 await field("Amount").fill("8.44Q"); await wait(400);
-ok("too many is refused with the most", /Max 2B/.test(await side.innerText()), await side.innerText());
+ok("too many is refused with the most", /Max is 2B/.test(await side.innerText()), await side.innerText());
 await field("Amount").fill("1.2M"); await wait(400); await unpress();
 await press("Iron Ore"); await button("Remove").tap(); await wait(900);
 ok("a removed item leaves the list", !(await page.locator("#pages .press-tile:visible .press-tile__name").allInnerTexts()).slice(0, 3).includes("Iron Ore"));
