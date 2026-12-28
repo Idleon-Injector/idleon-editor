@@ -2,6 +2,23 @@
 // release notes are; the page names each place once. A release adds its day at the top (see the README).
 export const NEWS = [
     {
+        date: "2026-12-28",
+        title: "A new look, one search and easier numbers",
+        lines: [
+            "Pages: every page is a list of names now. Press one to change it.",
+            "Pages: on a computer the numbers open beside the list.",
+            "Pages: on a computer, point at a name to turn it on or off right there.",
+            "Pages: Undo stands on everything you press, Set all too.",
+            "Search: one search finds every page and everything on them, typos too.",
+            "Numbers: type 1.2M or 8.44Q the way the game writes them.",
+            "Numbers: one that would break your save is refused, and you see the most it can take.",
+            "Storage: change what your chest and inventory hold, or add and remove items.",
+            "Farming: change what grows on every plot.",
+            "Breeding: the Fenceyard is new.",
+            "Sushi Station: everything is on one page.",
+        ],
+    },
+    {
         date: "2026-12-23",
         title: "Backups keep what you bought",
         lines: [
