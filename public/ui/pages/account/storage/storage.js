@@ -1,273 +1,189 @@
-/**
- * Account - Storage
- *
- * The inventory bags of the picked character (at first the one in play) and the storage chests every character shares,
- * each with its slots and a switch. On uses one without the item, off takes it back as if never used, its items moved to free slots (the "bags"
- * and "chests" cheats, src/cheats/helpers/storageSlots.js). Use all sits in each tab's tray.
- */
-
+// Phone version: what the chest and a character's inventory hold, as a list of names, with the bags and chests that give
+// them their slots. The injector shows the slots as the game's pictures; here a slot that holds nothing isn't listed, and
+// Add item takes the first free one.
 import van from "../../../vendor/van-1.6.0.js";
+import { tell } from "../../../../dock.js";
+import { h, sheet } from "../../../../pieces.js";
+import { joinButton, press as pressed, redrawSoon, untilDone, whenChanged } from "../../../../store.js";
 import { definePage } from "../../../menu/menuModel.js";
-import { executeCheatAction, readComputed } from "../../../services/api.js";
-import { isSearching, shownBySearch } from "../../../menu/pageSearch.js";
+import { executeCheatAction, putItem, readAddable, readComputed, readSlots, setAmount, takeItem } from "../../../services/api.js";
 import { useAccountLoad } from "../../../components/views/account/accountLoadPolicy.js";
-import { AccountRow, RowTitles } from "../../../components/views/account/components/AccountRow.js";
-import { StateSwitch } from "../../../components/views/account/components/StateSwitch.js";
+import { buildNodes, oneAtATime, resolveNumberInput } from "../../../components/views/account/accountShared.js";
+import { EditableNumberRow } from "../../../components/views/account/EditableNumberRow.js";
 import { ActionButton } from "../../../components/views/account/components/ActionButton.js";
-import { RefreshButton } from "../../../components/views/account/components/AccountPageChrome.js";
 import { PersistentAccountListPage } from "../../../components/views/account/components/PersistentAccountListPage.js";
-import { TabbedList, toolsPerTab } from "../../../components/views/account/tabShared.js";
-import {
-    CHARACTER_CHANGED,
-    createStaticRowReconciler,
-    oneAtATime,
-    useWriteStatus,
-} from "../../../components/views/account/accountShared.js";
-import { useSaid } from "../../../components/inPlace.js";
-import { createCharacterSelector } from "../../../components/views/account/components/CharacterSelector.js";
+import { PressGrid, PressHead, PressSide, PressSwitch, PressTile, usePress } from "../../../components/views/account/components/PressPage.js";
+import { TabbedList } from "../../../components/views/account/tabShared.js";
 
-const { div, span } = van.tags;
-
-// The game stops an inventory here; chests have no such limit.
-const INVENTORY_CAP = 112;
-
-// A tab's id is its cheat's name and its part of the status.
 const TABS = [
-    { id: "bags", label: "Bags", one: "bag", place: "inventory", keywords: ["Inventory bags", "Inventory slots"] },
-    { id: "chests", label: "Chests", one: "chest", place: "chest", keywords: ["Storage chests", "Chest slots"] },
+    { id: "chest", label: "Chest", kind: "chests" },
+    { id: "inventory", label: "Inventory", kind: "bags" },
+    { id: "bags", label: "Bags", kind: "bags" },
+    { id: "chests", label: "Storage chests", kind: "chests" },
 ];
-const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const count = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 
-const StorageTab = () => {
-    // Every read and every change takes its turn, so an answer can't come after a newer one, and each change starts
-    // from what the one before it left in the game.
+const StoragePage = () => {
     const inTurn = oneAtATime();
-    const { loading, error, run: runLoad } = useAccountLoad({ label: "Storage", busy: inTurn.busy });
-    // Whose bags the rows are, empty before the first read (the one in play). The picker names this one, so it only
-    // moves to a picked character once that character's rows are read.
+    const { loading, error, run } = useAccountLoad({ label: "Storage", busy: inTurn.busy });
     const character = van.state("");
-    const usedOnAll = useSaid();
-    // item -> { entry, failed, node }: a row keeps its node through a read. `failed` is why its last flip did, kept here
-    // so it's still said when another character's rows replace these.
-    const rows = new Map();
-    // False once a change got no answer and the read after it failed too: the rows may be wrong until a read works.
-    let known = true;
-    const parts = Object.fromEntries(
-        TABS.map(({ id }) => {
-            const node = div({ class: "account-item-stack storage-list" });
-            const bulk = useWriteStatus();
-            return [id, { node, reconcile: createStaticRowReconciler(node), status: van.state(null), bulk }];
-        })
-    );
+    const press = usePress({ whose: () => character.val });
+    const openTab = van.state(TABS[0].id);
+    const things = new Map(); // tile id -> what it shows
+    const grids = Object.fromEntries(TABS.map(({ id }) => [id, PressGrid()]));
+    const sizes = Object.fromEntries(TABS.map(({ id }) => [id, van.state(0)]));
 
-    const StorageRow = (tabId, { item, name }) => {
-        const { entry, failed } = rows.get(item);
-        const owner = character.val;
-        return AccountRow({
-            rowClass: "storage-row",
-            // The game's code stays off the page; the search finds a row by it ("InvBag5").
-            rowProps: { "data-change-label": name, "data-code": item, "data-search": item },
-            info: RowTitles({
-                name,
-                // Its slots, and why a used bag can't be switched off, else that its switch is everyone's.
-                note: () =>
-                    [
-                        `+${count(entry.val.slots, "slot")}`,
-                        entry.val.stays ?? (entry.val.shared ? "Shared by every character." : null),
-                    ]
-                        .filter(Boolean)
-                        .join(" · "),
-            }),
-            controls: StateSwitch({
-                checked: () => entry.val.used,
-                // The word shows only when on: "Not used" would repeat down the list.
-                words: ["Used", ""],
-                name,
-                disabled: () => Boolean(entry.val.stays),
-                ownStatus: true,
-                failed,
-                onFlip: (on) => flip(tabId, item, on, owner),
-            }),
-        });
-    };
-
-    // `asked`: whose bags to read, the shown character's by default. The game answers with the one in play when the
-    // one asked for is gone.
-    const read = async (asked = character.val) => {
-        const status = await readComputed("storage", "status", [asked]);
-        known = true;
-        character.val = status.character;
-        selector.setCharacters(status.characters);
-        for (const { id } of TABS) {
-            const { items } = status[id];
-            for (const entry of items) {
-                if (!rows.has(entry.item)) rows.set(entry.item, { entry: van.state(entry), failed: van.state(null) });
-                rows.get(entry.item).entry.val = entry;
+    /** Shows a tab's things: those there already stay, what is gone goes. */
+    const show = (tab, all, tileOf) => {
+        const wanted = new Set(all.map(({ id }) => id));
+        for (const [id, { tab: other, node }] of things)
+            if (other === tab && !wanted.has(id)) {
+                if (press.open.rawVal === id) press.close();
+                node.remove();
+                press.tiles.delete(id);
+                things.delete(id);
             }
-            // Another character's bags are other rows, so a flip waiting on the last one's stays theirs.
-            const owner = id === "bags" ? status.character : "";
-            parts[id].reconcile([owner, ...items.map((entry) => entry.item)].join("|"), () =>
-                items.map((entry) => (rows.get(entry.item).node = StorageRow(id, entry)))
-            );
-            parts[id].status.val = status[id];
+        for (const each of all) {
+            if (!things.has(each.id)) {
+                const thing = { ...each, tab, now: van.state(each.now) };
+                [thing.node] = buildNodes(() => tileOf(thing));
+                things.set(each.id, thing);
+            }
+            const thing = things.get(each.id);
+            thing.now.val = each.now;
+            grids[tab].append(thing.node);
         }
     };
 
-    // Runs a command that switches `entries`, then reads the game again whether it worked or not, so the rows show what
-    // the game holds. `landed()` says whether that is what was asked for: then a failed answer (no reply in time) isn't
-    // a failure.
-    const change = async (command, entries, on, landed) => {
-        let failure = null;
-        await executeCheatAction(command).catch((caught) => (failure = caught));
-        // Nothing was changed, and the rows stay the ones the player pressed until Refresh.
-        if (failure?.message === CHARACTER_CHANGED) throw failure;
-        try {
-            await read();
-        } catch {
-            if (failure) {
-                known = false;
-                throw Object.assign(failure, { unread: true });
-            }
-            for (const entry of entries) entry.val = { ...entry.val, used: on };
-            throw new Error("Couldn't read it back. Refresh.");
-        }
-        if (failure && !landed()) throw failure;
-    };
-
-    // `owner`: the character the row was made for.
-    const flip = (tabId, item, on, owner) => {
-        const { entry } = rows.get(item);
-        return inTurn(() =>
-            useWriteStatus().run(async () => {
-                // A bag goes on the character whose rows the player saw: the command names it. Rows of another one by
-                // now mean the press was for rows that are gone.
-                const own = tabId === "bags" && !entry.val.shared;
-                if (own && owner !== character.val) throw new Error(CHARACTER_CHANGED);
-                // Use all, or a read since the press, can have it as asked already.
-                if (known && entry.val.used === on) return { cancelled: true };
-                const command = `${tabId} ${on ? "on" : "off"} ${item}${own ? ` ${owner}` : ""}`;
-                // Read for another character by then, the row doesn't say how it went for this one.
-                const landed = () => entry.val.used === on && (!own || owner === character.val);
-                return change(command, [entry], on, landed);
-            })
+    // ---- What the slots hold ----
+    const readHolder = async ({ id: tab, kind }) => {
+        const { size, items } = await readSlots(kind);
+        sizes[tab].val = size;
+        show(
+            tab,
+            items.map((held) => ({ ...held, kind, id: `${tab}:${held.slot}:${held.item}`, now: held.amount })),
+            ({ id, name, item, slot, now }) =>
+                PressTile({ press, id, name, picture: "", art: () => "", note: () => (now.val === 1 ? `Slot ${slot + 1}` : now.val.toLocaleString("en-US")), search: `${name} ${item}` }),
         );
     };
-
-    // Only adds, so it runs on one press. Its failure is said on the tray's line.
-    const useAll = (tabId) => {
-        usedOnAll.clear();
-        return parts[tabId].bulk.run(
-            () =>
-                inTurn(() =>
-                    change(
-                        `${tabId} all`,
-                        entriesOf(tabId).map((row) => row.entry),
-                        true,
-                        // The rows show one character's bags; `everyone` speaks for all of them.
-                        () => (tabId === "bags" ? parts.bags.status.val.everyone : allUsed("chests"))
-                    )
-                ),
-            // The rows show the bags of the character in play only, so the tray says the rest.
-            { onSuccess: () => tabId === "bags" && usedOnAll.say("done", "Every character uses every bag now.") }
-        );
-    };
-
-    const entriesOf = (tabId) => (parts[tabId].status.val?.items ?? []).map((entry) => rows.get(entry.item));
-    const allUsed = (tabId) => entriesOf(tabId).every((row) => row.entry.val.used);
-    const toolsLabel = (activeId) => {
-        const tabId = activeId.val;
-        if (tabId === "bags" && usedOnAll.said.val) return usedOnAll.said.val.text;
-        const { one, place } = TABS.find((tab) => tab.id === tabId);
-        const shown = entriesOf(tabId).filter((row) => shownBySearch(row.node));
-        const used = shown.filter((row) => row.entry.val.used).length;
-        const words = isSearching() ? count(shown.length, `matching ${one}`) : `All ${count(shown.length, one)}`;
-        return `${words} · ${used} used · ${count(parts[tabId].status.val?.size ?? 0, `${place} slot`)}`;
-    };
-
-    // `done`: nothing is left to use, as far as the page can see. The note says what a press does beyond the rows.
-    const tools = (tabId, done, note) => () => [
-        div(
-            { class: "tabbed-list__tool-group" },
-            ActionButton({
-                label: "Use all",
-                status: parts[tabId].bulk.status,
-                // The command takes every one, so it waits while the search hides some.
-                disabled: () => loading.val || isSearching() || done(),
-                onClick: (e) => {
-                    e.preventDefault();
-                    return useAll(tabId);
-                },
-            })
-        ),
-        span({ class: "tabbed-list__tools-note", hidden: () => !isSearching() && !note() }, () =>
-            isSearching() ? "Clear the search to use all." : note()
-        ),
-    ];
-
-    // A read asked for by itself starts over: what an earlier flip said doesn't stay.
-    const readAgain = async (asked) => {
-        await read(asked);
-        for (const { failed } of rows.values()) failed.val = null;
-    };
-    const load = (asked) => runLoad(() => inTurn(() => readAgain(asked)));
-    // Waits, as Refresh does, while a read or change runs: a pick then would read past the rows being switched.
-    const selector = createCharacterSelector({
-        id: "storage-character",
-        selected: character,
-        disabled: () => loading.val || inTurn.busy(),
-        onChange: (event) => {
-            void load(event.target.value);
-        },
-    });
-    load();
-
-    return PersistentAccountListPage({
-        rootClass: "tab-container scroll-container",
-        title: "Storage",
-        description:
-            "Each character's inventory bags, and the storage chests every character shares. Switching one off moves its items to free slots.",
-        actions: RefreshButton({ onRefresh: () => load(), disabled: () => loading.val || inTurn.busy() }),
-        toolbar: selector.node,
-        state: { loading, error },
-        loadingText: "Reading storage",
-        errorTitle: "Couldn't read storage",
-        initialWrapperClass: "account-list",
-        body: div(
-            { class: "account-list account-list--tabbed" },
-            TabbedList({
-                name: "Storage",
-                page: "account.storage",
-                tabs: TABS.map(({ id, label }) => ({ id, label, content: parts[id].node })),
-                tools: toolsPerTab({
-                    // Other characters may miss bags this one uses, so Use all stays.
-                    bags: tools(
-                        "bags",
-                        () => false,
-                        () =>
-                            `Uses every bag on every character.${
-                                parts.bags.status.val?.size >= INVENTORY_CAP
-                                    ? ` Past ${INVENTORY_CAP} inventory slots, more bags add nothing.`
-                                    : ""
-                            }`
-                    ),
-                    chests: tools(
-                        "chests",
-                        () => allUsed("chests"),
-                        () => ""
-                    ),
+    const slotDetail = ({ name, kind, slot, most, now, tab }) =>
+        h(
+            "div.press-lines",
+            // What tells it from another slot with the same item, on the list of changes.
+            { "data-change-label": `${name} \u00b7 Slot ${slot + 1}` },
+            PressHead({ art: null, name, lines: [`Slot ${slot + 1}`] }),
+            most > 1 &&
+                EditableNumberRow({
+                    valueState: now,
+                    normalize: (raw) => resolveNumberInput(raw, { min: 1, max: most, strict: true }),
+                    write: async (value) => (await setAmount(kind, slot, value), value),
+                    renderInfo: () => h("span.press-field__word", {}, "Amount"),
+                    maxAction: { value: most },
                 }),
-                toolsLabel,
-            })
-        ),
+            h(
+                "div.press-buttons",
+                {},
+                ActionButton({
+                    label: "Remove",
+                    variant: "danger",
+                    onClick: () => inTurn(async () => (await takeItem(kind, slot), await readHolder(TABS.find(({ id }) => id === tab)))),
+                }),
+            ),
+        );
+
+    // Add item: a sheet of every item; the picked one goes in the first free slot and opens for its amount.
+    const AddItem = (tab) => {
+        const button = h("button.tool", { type: "button" }, "Add item");
+        const add = async (item, name) => {
+            let slot;
+            const task = () => inTurn(async () => ((slot = await putItem(tab.kind, item)), await readHolder(tab)));
+            button.task = task;
+            const refused = await pressed(button, { bulk: { id: `add|${tab.id}`, one: "item", many: "items" }, other: { title: name, sub: `Added to the ${tab.id}` } }, task);
+            tell(refused, button);
+            if (refused) return;
+            press.open.val = `${tab.id}:${slot}:${item}`;
+            redrawSoon();
+        };
+        button.addEventListener("click", async () => {
+            const all = await readAddable();
+            sheet("Add item", all.map(({ item, name, note }) => ({ label: name, note, pick: () => add(item, name) })), { search: true });
+        });
+        joinButton(button);
+        whenChanged(() => (button.disabled = Boolean(error.val) || !sizes[tab.id].val));
+        return button;
+    };
+
+    // ---- The bags and the storage chests ----
+    const readUses = async () => {
+        const status = await readComputed("storage", "status");
+        character.val = status.character;
+        for (const { id: tab, kind } of TABS.slice(2)) {
+            sizes[tab].val = status[tab].size;
+            show(
+                tab,
+                status[tab].items.map((entry) => ({ ...entry, kind, id: `${tab}:${entry.item}`, now: entry })),
+                ({ id, name, item, now }) =>
+                    PressTile({ press, id, name, picture: "", art: () => "", note: () => `+${count(now.val.slots, "slot")}`, search: `${name} ${item}`, bare: () => !now.val.used }),
+            );
+        }
+    };
+    const readAll = async () => {
+        await readUses();
+        for (const tab of TABS.slice(0, 2)) await readHolder(tab);
+    };
+    const command = (words) => inTurn(async () => (await executeCheatAction(words), await readAll()));
+    const useDetail = ({ name, item, kind, now }) =>
+        h(
+            "div.press-lines",
+            {},
+            PressHead({ art: null, name, lines: [() => `+${count(now.val.slots, "slot")}`, () => (kind === "bags" && !now.val.shared ? `Only for ${character.val}` : "For every character")] }),
+            PressSwitch({
+                label: "Used",
+                thing: name,
+                note: () =>
+                    now.val.stays ??
+                    (!now.val.used ? "On gives the slots, without the item." : kind === "bags" ? "Off moves its items to free slots or the chest." : "Off moves its items to free slots."),
+                checked: () => now.val.used,
+                disabled: () => Boolean(now.val.stays),
+                onFlip: (on) => command(`${kind} ${on ? "on" : "off"} ${item}`),
+            }),
+        );
+
+    const list = TabbedList({
+        name: "Storage",
+        activeId: openTab,
+        onTab: () => press.close(),
+        toolsLabel: (activeId) => {
+            const tab = activeId.val;
+            const all = [...things.values()].filter((thing) => thing.tab === tab);
+            if (tab === "chest" || tab === "inventory") return `${all.length} of ${count(sizes[tab].val, "slot")} full`;
+            return `${all.filter(({ now }) => now.val.used).length} of ${all.length} used, ${count(sizes[tab].val, "slot")}`;
+        },
+        tools: () =>
+            TABS.map((tab, i) => {
+                const own = i < 2 ? AddItem(tab) : ActionButton({ label: "Use all", onClick: () => untilDone(() => command(`${tab.kind} all`)) });
+                const place = h("div.tools__tab", {}, own);
+                whenChanged(() => (place.hidden = openTab.val !== tab.id));
+                return place;
+            }),
+        tabs: TABS.map(({ id, label }) => ({ id, label, content: grids[id] })),
     });
+    const side = PressSide({
+        press,
+        list,
+        name: "Storage",
+        rest: h("div"),
+        detail: (id) => (things.get(id).tab in { chest: 1, inventory: 1 } ? slotDetail(things.get(id)) : useDetail(things.get(id))),
+    });
+    const load = () => run(() => inTurn(readAll));
+    load();
+    return PersistentAccountListPage({ title: "Storage", state: { loading, error }, body: h("div.press-page", {}, list, side) });
 };
 
 export default definePage({
-    id: "account.storage",
-    world: "account",
+    id: "account.storage-tabs",
     system: "Storage",
-    description: "Which inventory bags and storage chests are used.",
-    keywords: ["Inventory", "Bag space", "Storage space", "Slots"],
-    tabs: TABS.map(({ id, label, keywords }) => ({ id, label, keywords })),
-    component: StorageTab,
+    keywords: ["Add items", "Give items", "Remove items", "Items", "Bags & Chests", "Slots"],
+    tabs: TABS.map(({ id, label }) => ({ id, label })),
+    component: StoragePage,
 });

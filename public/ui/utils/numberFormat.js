@@ -18,18 +18,26 @@ export function formatNumber(value) {
     if (n < 0) return "-" + formatNumber(-n);
 
     if (n < 1_000) return n % 1 === 0 ? String(n) : n.toFixed(2);
-    if (n < 1e6) return parseFloat((n / 1e3).toPrecision(3)) + "K";
-    if (n < 1e9) return parseFloat((n / 1e6).toPrecision(3)) + "M";
-    if (n < 1e12) return parseFloat((n / 1e9).toPrecision(3)) + "B";
-    if (n < 1e15) return parseFloat((n / 1e12).toPrecision(3)) + "T";
-    if (n < 1e18) return parseFloat((n / 1e15).toPrecision(3)) + "Q";
-    if (n < 1e21) return parseFloat((n / 1e18).toPrecision(3)) + "QQ";
-    if (n < 1e24) return parseFloat((n / 1e21).toPrecision(3)) + "QQQ";
+    // The letter is picked after rounding, so 999.9T reads 1Q and not 1000T.
+    for (const [i, letter] of ["K", "M", "B", "T", "Q", "QQ", "QQQ"].entries()) {
+        const rounded = Number((n / 1000 ** (i + 1)).toPrecision(3));
+        if (rounded < 1000) return rounded + letter;
+    }
 
     // 1.31E27 style
     const expStr = n.toExponential(2).toUpperCase().replace("E+", "E");
     return expStr;
 }
+
+/**
+ * A typed number without the commas between its thousands. Commas left askew by typing inside a number go too
+ * ("1,2345"), but one with one or two digits after it, or after a 0, may be a decimal comma ("1,5T", "0,5"): it stays, so
+ * the number is refused instead of saved ten times too big.
+ */
+export const noCommas = (raw) => {
+    const typed = String(raw ?? "");
+    return /^\s*(0+,|\d+,\d{0,2}(?![\d,]))/.test(typed) ? typed : typed.replace(/,/g, "");
+};
 
 /**
  * Parse a formatted number string back to a numeric value.
@@ -103,3 +111,13 @@ export function formatTimeLeft(hours) {
     if (days) return `${days}d ${Math.floor(rest / 60)}h`;
     return rest >= 60 ? `${Math.floor(rest / 60)}h ${rest % 60}m` : `${rest}m`;
 }
+
+/** How long ago a moment was: "just now", "5 min ago", "3 h ago", "2 days ago". */
+export const ago = (at) => {
+    const minutes = Math.floor((Date.now() - at) / 60e3);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes} min ago`;
+    if (minutes < 1440) return `${Math.floor(minutes / 60)} h ago`;
+    const days = Math.floor(minutes / 1440);
+    return days === 1 ? "1 day ago" : `${days} days ago`;
+};

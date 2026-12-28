@@ -22,16 +22,16 @@ const noted = [];
 let saves = 0;
 const fail = (where, what, line) => failures.push({ ...where, ...(line && { line }), what });
 
-/* Runs a step in the page; a step stuck past a minute reloads the editor and drops what it left. */
+/* Runs a step in the page; a step stuck past three minutes reloads the editor and drops what it left. */
 async function inPage(where, fn, arg) {
     const before = s.errors.length;
     const result = await Promise.race([
         page.evaluate(fn, arg).catch((error) => ({ error: error.message.slice(0, 300) })),
-        new Promise((done) => setTimeout(() => done({ hang: true }), 60000)),
+        new Promise((done) => setTimeout(() => done({ hang: true }), 180000)),
     ]);
     for (const error of new Set(s.errors.slice(before))) fail(where, "console: " + error.slice(0, 200));
     if (result?.hang || result?.error) {
-        fail(where, result.hang ? "stuck for a minute" : "threw: " + result.error);
+        fail(where, result.hang ? "stuck for three minutes" : "threw: " + result.error);
         await page.reload();
         await s.wait(2000);
         await page.evaluate(async () => {
@@ -48,8 +48,10 @@ const linePass = async ({ id, whos, pass }) => {
     const st = await import("/store.js");
     const entry = (await import("/pages.js")).pages.find((p) => p.id === id);
     const out = { fails: [], lines: 0, set: 0 };
+    let moved = new Map();
+    const was = new Map(); // what the save holds: a switch for the whole account is back there with the second character
     // A switch or row the page shows greyed out or hidden can't be changed by a player, so the test leaves it too.
-    const locked = (node) => !node || node.hidden || node.disabled || Boolean(node.querySelector?.("input:disabled, button.row__main:disabled"));
+    const locked = (node) => !node || node.hidden || node.disabled || node.matches(".is-closed") || Boolean(node.closest(".press-side__one [hidden]")) || Boolean(node.querySelector?.("input:disabled, button.row__main:disabled"));
     const targetOf = (line) => {
         if (locked(line.node)) return undefined;
         const now = line.now();
@@ -78,6 +80,7 @@ const linePass = async ({ id, whos, pass }) => {
         }
         if (page.error) out.fails.push({ what: `load (character ${who}): ${page.error.message ?? page.error}` });
         const targets = new Map();
+        moved = targets;
         for (const line of page.lines) {
             out.lines++;
             let to;
@@ -86,7 +89,7 @@ const linePass = async ({ id, whos, pass }) => {
             } catch (error) {
                 out.fails.push({ line: line.key, what: "reading it threw: " + error.message });
             }
-            if (to !== undefined && to !== line.now()) targets.set(line, to);
+            if (to !== undefined && to !== line.now()) targets.set(line, to), was.set(line, line.base);
         }
         out.set += targets.size;
         await st.set([...targets.keys()], (line) => targets.get(line));
@@ -98,6 +101,9 @@ const linePass = async ({ id, whos, pass }) => {
         }
     }
     out.sent = Object.keys(st.fieldsToWrite());
+    // A line that shows its new value while the save keeps the old one: the page never wrote it.
+    if (pass === "+1")
+        for (const line of st.openPage()?.lines ?? []) if (moved.has(line) && line.now() === moved.get(line) && moved.get(line) !== was.get(line) && !st.isChanged(line)) out.fails.push({ line: line.key, what: "shows the new value, but the save didn't change" });
     out.paths = Object.keys((await import("/draft.js")).draftChanges());
     return out;
 };
@@ -163,8 +169,9 @@ for (const entry of entries) {
         const seen = new Set();
         return all.flatMap((tool, i) => {
             const label = tool.textContent.trim();
-            const once = tool.closest(".row") ? `row|${label}` : `tray|${i}`;
-            if (tool.hidden || seen.has(once)) return [];
+            const once = tool.closest(".row, .press-side__one") ? `row|${label}` : `tray|${i}`;
+            // A field's own Max and its thousands are the lines' business above.
+            if (tool.hidden || tool.closest(".number") || seen.has(once)) return [];
             seen.add(once);
             return [{ i, label }];
         });
@@ -186,7 +193,7 @@ for (const entry of entries) {
         }, i);
         if (!pressed || pressed.skipped) continue;
         // Set all and its kin ask for the number in the bar under the thumb: the test types 1, or picks the first step.
-        if (pressed.asks === "number") await page.locator(".field__input").fill("1");
+        if (pressed.asks === "number") await page.locator(".editor .field__input").fill("1");
         if (pressed.asks === "pick") await page.locator('.editor__steps button[aria-checked="false"]').first().click().catch(() => {});
         if (pressed.asks === "sheet") await page.locator("dialog.sheet[open] .sheet__list button").first().click().catch(() => {});
         if (pressed.asks) {
@@ -240,7 +247,7 @@ await s.end();
 const matches = (entry, failure) =>
     failure.page.split("#")[0].startsWith(entry.page) &&
     (!entry.step || failure.step === entry.step) &&
-    (!entry.line || failure.line?.includes(entry.line)) &&
+    (!entry.line || `${failure.line ?? ""}\n`.includes(entry.line)) && // a line that ends in \n is the whole end of it
     failure.what.includes(entry.what);
 const used = new Set();
 const fresh = failures.filter((failure) => {

@@ -1,10 +1,13 @@
 /** Royal Guard unit rebuilding, distribution, and outpost slot rules shared by account views. */
 
 import { deleteGga, gga, readCList } from "../../../services/api.js";
+import { countWord } from "../../../services/changeWords.js";
 import { toIndexedArray } from "../../../utils/index.js";
 import { toInt, toNum, writeManyVerified } from "./accountShared.js";
 
 export const BUILT_OUTPOST_LENGTH = 13;
+/** An outpost as the game builds it (N.js: MakeOutpost_RG). */
+export const DEFAULT_OUTPOST = [0, 0, 0, 0, 0, 0, 0, 0, -1, -1, 0, 211111111, 0];
 
 export const MAP_UNIT_ORDER = [5, 6, 4, 7];
 
@@ -148,6 +151,16 @@ export const vanillaUnitsRemoved = (royalG, order) =>
         return sum;
     }, 0);
 
+/**
+ * The home maps where those units need an outpost built first, as the game's own buy does it. The militia (4) only clears
+ * mobs; the kinds after it bring rank EXP, and on a map without an outpost that leaves the map stuck half built.
+ */
+export const vanillaOutpostsToBuild = (royalMaps, rebuilt) =>
+    Object.entries(rebuilt)
+        .filter(([, { types }]) => types.some((type) => type > 4))
+        .map(([world]) => VANILLA_UNIT_HOME_MAPS[world])
+        .filter((map) => !(toIndexedArray(royalMaps?.[map] ?? []).length >= BUILT_OUTPOST_LENGTH));
+
 export const refreshRoyalGuardUnitCaches = async () => {
     await deleteGga("DNSM.h.TotUnitzAllMapz");
 };
@@ -166,17 +179,43 @@ export const resetRoyalGuardUnitsToVanilla = async ({ removesAtMost = Infinity }
         throw new Error("Map units changed in game. Press Reset again.");
     const royalMaps = toIndexedArray(rawRoyalMaps ?? []);
     const { rebuilt } = buildVanillaUnitArrays(royalG, rawOrder);
-    const writes = [];
+    // All of it or none, each guarded by what was read: units never land without their outpost, nor does Undo part them.
+    const writes = vanillaOutpostsToBuild(royalMaps, rebuilt).map((map) => ({
+        path: `RoyalMaps[${map}]`,
+        value: [...DEFAULT_OUTPOST],
+        expect: royalMaps[map],
+        together: true,
+        says: { beside: true },
+    }));
 
     Object.values(rebuilt).forEach((entry) => {
-        writes.push({ path: `RoyalG[${entry.typeArray}]`, value: entry.types });
-        writes.push({ path: `RoyalG[${entry.mapArray}]`, value: entry.maps });
+        writes.push({
+            path: `RoyalG[${entry.typeArray}]`,
+            value: entry.types,
+            expect: royalG[entry.typeArray],
+            together: true,
+            says: { name: "Map units", word: (units) => countWord(units, "units") },
+        });
+        writes.push({
+            path: `RoyalG[${entry.mapArray}]`,
+            value: entry.maps,
+            expect: royalG[entry.mapArray],
+            together: true,
+            says: { beside: true },
+        });
     });
 
     royalMaps.forEach((row, mapId) => {
         if (!Array.isArray(row) || row.length < BUILT_OUTPOST_LENGTH) return;
         const nextSlots = normalizeSlotsForCapacity(row[11], row[0]);
-        if (nextSlots !== row[11]) writes.push({ path: `RoyalMaps[${mapId}][11]`, value: nextSlots });
+        if (nextSlots !== row[11])
+            writes.push({
+                path: `RoyalMaps[${mapId}][11]`,
+                value: nextSlots,
+                expect: row[11],
+                together: true,
+                says: { beside: true },
+            });
     });
 
     try {
@@ -184,6 +223,8 @@ export const resetRoyalGuardUnitsToVanilla = async ({ removesAtMost = Infinity }
     } catch (error) {
         // A failed batch may have replaced some lists: the game's unit totals go too.
         await refreshRoyalGuardUnitCaches().catch(() => {});
+        if (error.results?.some((result) => result.error === "changed since"))
+            throw new Error("Map units changed in game. Press Reset again.");
         throw error;
     }
     await refreshRoyalGuardUnitCaches();

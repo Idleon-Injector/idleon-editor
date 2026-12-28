@@ -4,7 +4,7 @@
 const SAME = `AchieveReg AFKtarget# AnvilPA# AnvilPAselect# AnvilPAstats# Arcane ArcadeUpg Atoms Boats Breeding BribeStatus
 Bubba BundlesReceived Captains CauldronInfo CauldronP2W CharacterClass# ChestOrder ChestQuantity Compass CookMaster Cooking
 DailyGiftPlush Divinity Dream Exp0# ExpReq0# FarmCrop FarmPlot FarmRank FarmUpg Gaming GamingSprout GemItemsPurchased
-GemsOwned GreenStacks Grimoire Holes InvBagsUsed# InvStorageUsed InventoryOrder# Jars KRbest Lab Lv0# MapBon Meals
+GemsOwned GreenStacks Grimoire Holes InvBagsUsed# InvStorageUsed InventoryOrder# Jars KRbest Lab LockedSlots# Lv0# MapBon Meals
 Menagerie Money# MoneyBANK Ninja Pets PetsStored PlayerStuff# PrinterXtra Refinery Research ResFund Ribbon Rift RoyalG
 RoyalMaps SailChests Sailing SaltLick Spelunk StatueLevels# Summon Sushi Territory Tess TotemInfo UpgVault WeeklyBoss`;
 

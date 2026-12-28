@@ -547,7 +547,9 @@ function arbitrary(kind, a, b, level) {
 }
 const petUpgradeBonus = (index) => {
     const level = N(G("Breeding")?.[2]?.[index]);
-    return [level, 4 * level, level][index] ?? 0;
+    if (index === 11) return Math.ceil(12 * level ** 0.698);
+    const lucky = Math.min(2, Math.max(1, 1 + 0.1 * achieved(221)));
+    return [level, 4 * level, level, 25 * level, level, (1 + 0.25 * level) * lucky, 6 * level, 1 + 0.15 * level, 1 + 2 * level, 1 + 0.02 * level, 10 * level, 0, 5 * level][index] ?? 0;
 };
 function exoticBonus(index) {
     const info = L.MarketExoticInfo;
@@ -654,6 +656,117 @@ Object.assign(FORMULAS, {
         };
     },
 });
+
+/* ---------- What single upgrades give now ---------- */
+const PLAIN_VAULT = [32, 1, 6, 7, 8, 9, 13, 33, 36, 40, 42, 43, 44, 49, 51, 52, 53, 57, 61, 89, 64, 70, 73, 74, 76, 79, 85, 86, 88];
+const vaultUpgrade = (index) => {
+    const level = N(G("UpgVault")?.[index]);
+    const base = level * N(L.UpgradeVault[index]?.[5]);
+    const over = (...steps) => steps.reduce((sum, [from, times]) => sum + times * Math.max(0, level - from), 0);
+    if (PLAIN_VAULT.includes(index)) return base;
+    if (index === 0) return (base + over([25, 1], [50, 1], [100, 1])) * (1 + vaultUpgrade(32) / 100);
+    if (index === 60)
+        return (base + over([25, 1], [50, 1], [100, 2], [200, 3], [300, 5], [400, 7], [450, 10])) * (1 + Math.floor(level / 25) / 5) * (1 + vaultUpgrade(61) / 100);
+    return base * (1 + vaultUpgrade(index < 32 ? 32 : index < 61 ? 61 : 89) / 100);
+};
+const coralKidBonus = (index) => {
+    const level = N(OLA(index < 6 ? 427 + index : 610 + index));
+    return (
+        [10 * level, 2 * level, (20 * level) / (25 + level), level, 2 * level, (100 * level) / (40 + level), 100 * level, 10 * level, 50 * level, (125 * level) / (100 + level), 5 * level, level].map(
+            (bonus, i) => ([0, 2, 5].includes(i) ? bonus : Math.round(bonus)),
+        )[index] ?? 0
+    );
+};
+/* The farm's markets: an upgrade's bonus, and how many crops the farm has over each of its steps. */
+const marketBonus = (index) => N(G("FarmUpg")?.[2 + index]) * N(L.MarketInfo[index][8]);
+const cropsOver = (amount) => Object.values(G("FarmCrop") ?? {}).filter((held) => N(held) >= amount).length;
+const growthRate = () => {
+    const all = Math.max(1, 1 + (marketBonus(15) * cropsOver(1e5)) / 100);
+    const nightly = all * (1 + (marketBonus(10) * cropsOver(1000)) / 100);
+    return nightly * (1 + (marketBonus(2) + N(FORMULAS["alchemy.vials"](["6FarmSpd"])) + exoticBonus(30)) / 100) * (1 + winBonus(2) / 100);
+};
+const gemstone = (index) => {
+    const level = N(OLA(233 + index));
+    if (level < 0.5) return 0;
+    const gem = M.NjEQ[`NjGem${index}`];
+    const base = N(gem[3]) + N(gem[5]) * (level / (1000 + level));
+    return index === 5 ? base : base * (1 + gemstone(5) / 100);
+};
+const paletteBonus = (index) => {
+    const level = N(G("Spelunk")?.[9]?.[index]);
+    const [, , , , most, slows] = L.GamingPalette[index];
+    return N(slows) === 1 ? (level / (level + 25)) * N(most) : level * N(most);
+};
+/* The best level a ninja finds an item at, by its Knowledge upgrade. ponytail: without the Gold Charm's and a talent's
+   part, so it can be a little low; an item over it keeps its level. */
+const ninjaLevel = (index) => {
+    const own = (N(G("Ninja")?.[103]?.[index]) + N(G("Menagerie")?.[7]?.[index])) * N(L.NinjaUpg[index][5]);
+    const lore = N(G("Ninja")?.[103]?.[3]);
+    if (index === 11) return Math.round(own + lore * N(OLA(231)) + Math.ceil(gemstone(7)) + Math.floor(paletteBonus(30) + vaultUpgrade(88) + 100 * cloud(53)));
+    if ([6, 7, 10, 12].includes(index)) return own + (lore + N(G("Menagerie")?.[7]?.[index])) * N(OLA(231));
+    return own;
+};
+/* What the anvil's points talent gives per ten levels. ponytail: only while it isn't learned; its bonus levels from
+   elsewhere aren't worked out, and the page then shows no points left. */
+const anvilTalent = () => {
+    if (N(G("SkillLevels")?.[281]) > 0) throw new Error("Only the running game counts this.");
+    return 0;
+};
+Object.assign(FORMULAS, {
+    "summoning.VaultUpgBonus": ([index]) => vaultUpgrade(index),
+    "breeding.PetUpgBONUS": ([index]) => petUpgradeBonus(index),
+    "breeding.FenceYardSlots": () => Math.round(5 + N(G("Breeding")?.[2]?.[4]) + 2 * N(G("GemItemsPurchased")?.[125])),
+    "thingies.CoralKidUpgBonus": ([index]) => coralKidBonus(index),
+    "menagerie.CK_NonDivHourTime": () => Math.max(0, Math.min(1, coralKidBonus(9) / 100)),
+    "divinity.BlessingMaxLV": () => Math.round(100 + coralKidBonus(1) + mineheadBonusQty(9) + vaultUpgrade(76) + jellyRogBonus(49) + jellyRogBonus(63)),
+    "farming.GrowthRate": growthRate,
+    // The Medal seed's plant grows by the farm's own speed.
+    "farming.GrowthReq": ([plot]) => {
+        const seed = N(G("FarmPlot")[plot][0]);
+        return seed === 6 ? 25200 * growthRate() : 14400 * 1.5 ** seed;
+    },
+    "farming.CropsOnVine": () => Math.floor(1 + Math.random() + (marketBonus(1) + 20 * N(G("GemItemsPurchased")?.[139]) + exoticBonus(31) + exoticBonus(32) + exoticBonus(33)) / 100),
+    // The game counts its exotic bonuses again after a change; a save is counted when the game opens it.
+    "farming.ExoticBonusQTY": () => 0,
+    "ninja.InvSpace": () => 39,
+    "ninja.NLbonuses": ([index]) => ninjaLevel(index),
+    "talent.1": anvilTalent,
+    // Too many of the game's running bonuses in it: the page says nothing instead.
+    "menagerie.LumiGainRate": () => undefined,
+    /* Event Shop: what an item gives once when it is bought (the injector's helpers/eventShop.js). */
+    "eventShop.gifts": () => shopGifts().map(({ index, gives }) => ({ index, gives, given: false })),
+    "eventShop.plan": ([indexes]) => {
+        const held = String(OLA(311) ?? "");
+        const [writes, given, left] = [[], [], []];
+        let owned = "";
+        for (const index of new Set(indexes)) {
+            const letter = letters()[index];
+            if (held.includes(letter)) continue;
+            const gift = shopGifts().find((each) => each.index === index);
+            if (gift) {
+                const now = Number(readValue(gift.path) ?? NaN);
+                if (!Number.isFinite(now)) {
+                    left.push({ index, gives: gift.gives });
+                    continue;
+                }
+                writes.push({ path: gift.path, value: Math.round(now + gift.amount) });
+                given.push(`${gift.amount} ${gift.gives}`);
+            }
+            owned += letter;
+        }
+        if (owned) writes.push({ path: "OptionsListAccount[311]", value: held + owned });
+        return { writes, given, left };
+    },
+});
+const SHOP_GIFTS = [
+    { item: "6_Star_Cardifiers", path: "OptionsListAccount[602]", amount: 8, gives: "cardifiers" },
+    { item: "Menagerie_Shell", path: "Menagerie[0][1]", amount: 5, gives: "Shells" },
+    { item: "Omega_Balls", path: "OptionsListAccount[625]", amount: 10, gives: "Omega Balls" },
+];
+const shopGifts = () => {
+    const list = L.NinjaInfo[39];
+    return Array.from({ length: Math.floor(list.length / 2) }, (_, index) => ({ index, ...SHOP_GIFTS.find(({ item }) => String(list[2 * index]).startsWith(`${item}_@`)) })).filter(({ gives }) => gives);
+};
 
 export const letterList = () => compute("game", "letters", []);
 FORMULAS["game.letters"] = letters;

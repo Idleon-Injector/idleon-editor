@@ -3,20 +3,23 @@ import { getNumberInputLiveRaw, setNumberInputValue } from "../../NumberInput.js
 import { largeFormatter, resolveValue } from "./accountShared.js";
 import { useAutoSave } from "./autoSave.js";
 import { formatNumber, parseNumber } from "../../../utils/numberFormat.js";
-import { currentPlace, reloadPlace, withAction } from "../../../services/changeLog.js";
+import { placeMadeOn, reloadPlace, withAction } from "../../../services/changeLog.js";
 
 const defaultToDraft = (value) => String(value ?? 0);
+// A `whole` field shows the game's 198.82 as the 199 it would save; left as shown, it keeps 198.82.
+const draftOf = (field, value) =>
+    (field.toDraft ?? defaultToDraft)(field.whole && Number.isFinite(value) ? Math.round(value) : value);
 
 /**
  * A field still showing the value its draft was taken from (as typed back, or as its rounded display, like
  * "1.03K") is untouched: it keeps the stored value exactly, so tabbing through a field never saves a rounded
- * copy, and a reload that moves the stored value on doesn't make the old one an edit.
+ * copy, and a reload that moves the stored value on doesn't make the old one an edit. A field that says how it shows its
+ * number (`toDraft`) shows only that: with 1,234,567 in full there, 1.23M was typed.
  */
 const isUntouched = (field, raw, stored) => {
     const text = String(raw ?? "").trim();
-    return [String(stored ?? ""), (field.toDraft ?? defaultToDraft)(stored), largeFormatter(stored ?? 0)].includes(
-        text
-    );
+    const shown = field.toDraft ? [] : [largeFormatter(stored ?? 0)];
+    return [String(stored ?? ""), draftOf(field, stored), ...shown].includes(text);
 };
 const sameValue = (a, b) => a === b || (a !== null && a !== undefined && String(a) === String(b));
 
@@ -40,21 +43,25 @@ export const useFieldEditor = ({ fields, normalize, write, disabled = null, onAp
     const fieldByKey = new Map(fields.map((field) => [field.key, field]));
     const draftStates = {};
     // The page these fields are on, read again after a failed save.
-    const place = currentPlace();
+    const place = placeMadeOn();
     // The stored value each draft was taken from.
     const baseByKey = new Map();
     // The text each draft was last shown, and the fields a commit found changed since: a draft the page showed
     // again (a read-back) is not the player's edit.
     const shownByKey = new Map();
     const edited = new Set();
+    // Fields a button (Max, Reset) filled: they save though the value may look like the stored one (199 on a whole-number
+    // field holding 198.82), until the field shows the stored value again.
+    const filled = new Set();
 
     const resetDraft = (key) => {
         const field = fieldByKey.get(key);
         if (!field) return;
         baseByKey.set(key, field.valueState.val);
-        const text = (field.toDraft ?? defaultToDraft)(field.valueState.val);
+        const text = draftOf(field, field.valueState.val);
         shownByKey.set(key, text);
         edited.delete(key);
+        filled.delete(key);
         setNumberInputValue(draftStates[key], text);
     };
 
@@ -98,10 +105,17 @@ export const useFieldEditor = ({ fields, normalize, write, disabled = null, onAp
                 bases: new Map(baseByKey),
                 writing: autoSave.isBusy() ? writing : null,
                 edited: new Set(edited),
+                filled: new Set(filled),
             };
         },
         prepare: (
-            { drafts: submitted, bases, writing: during = null, edited: editedThen = edited } = {
+            {
+                drafts: submitted,
+                bases,
+                writing: during = null,
+                edited: editedThen = edited,
+                filled: filledThen = filled,
+            } = {
                 drafts: getDrafts(),
                 bases: baseByKey,
             }
@@ -109,6 +123,7 @@ export const useFieldEditor = ({ fields, normalize, write, disabled = null, onAp
             if (isDisabled()) return { unchanged: true };
             const touched = fields.filter(
                 (field) =>
+                    filledThen.has(field.key) ||
                     !isUntouched(field, submitted[field.key], bases.get(field.key)) ||
                     (during !== null &&
                         editedThen.has(field.key) &&
@@ -185,7 +200,7 @@ export const useFieldEditor = ({ fields, normalize, write, disabled = null, onAp
     fields.forEach((field) => {
         // rawVal: a row made inside a page's reactive list doesn't make that list depend on its value, or every
         // save would rebuild the list and take the row's Undo with it (Observations, #290).
-        draftStates[field.key] = van.state((field.toDraft ?? defaultToDraft)(field.valueState.rawVal));
+        draftStates[field.key] = van.state(draftOf(field, field.valueState.rawVal));
         shownByKey.set(field.key, draftStates[field.key].rawVal);
         baseByKey.set(field.key, field.valueState.rawVal);
         // A reload shows the new value, in a focused field too, unless the field is being saved or holds the
@@ -201,7 +216,10 @@ export const useFieldEditor = ({ fields, normalize, write, disabled = null, onAp
     const applyValue = async (rawValues) => {
         if (isDisabled()) return;
         if (rawValues)
-            Object.entries(rawValues).forEach(([key, raw]) => setNumberInputValue(draftStates[key], String(raw)));
+            Object.entries(rawValues).forEach(([key, raw]) => {
+                setNumberInputValue(draftStates[key], String(raw));
+                filled.add(key);
+            });
         return autoSave.save();
     };
 
@@ -215,6 +233,7 @@ export const useFieldEditor = ({ fields, normalize, write, disabled = null, onAp
         reason: autoSave.reason,
         handlers: autoSave.handlers,
         cancel: autoSave.cancel,
+        failedBefore: autoSave.failedBefore,
         run: autoSave.run,
         undo: autoSave.undo,
         isDisabled,

@@ -11,6 +11,7 @@ import {
     openDraft,
     pathsOf,
     putBackPaths,
+    readGap,
     restore,
     withoutChanges,
 } from "./draft.js";
@@ -68,7 +69,11 @@ export async function openSave(next) {
     const left = openDraft(next, kept.changes);
     marks = kept.marks ?? {};
     others = kept.others ?? {};
-    notice = left.length ? "Your waiting gem number was left out, so no bought gems get lost." : "";
+    const high = left.filter((path) => path !== "GemsOwned").length;
+    notice = [
+        high < left.length && "Your waiting gem number was left out, so no bought gems get lost.",
+        high && `${high} number${high === 1 ? "" : "s"} left out: too high for your save.`,
+    ].filter(Boolean).join(" ");
     if (!(state.who < next.names.length)) state.who = 0;
     mounted.forEach((page) => page.el.remove());
     mounted.clear();
@@ -100,7 +105,8 @@ export const pageId = (entry, who = state.who) => (entry.who ? `${entry.id}#${wh
 
 /** A part of a page says how it redraws. Called by the parts while their page is built. */
 export const whenChanged = (update) => mounting?.updates.push(update);
-/** Runs `make` while its parts say how they redraw; gives what it made, those, and the lines' nodes it made. */
+/** Runs `make` while its parts say how they redraw; gives what it made, those, and the lines' nodes it made. What it reads
+ *  and its buttons are the page's, also when it is made after the page. */
 export function capture(make) {
     const outer = mounting;
     const own = { updates: [], loads: [], buttons: [], nodes: [] };
@@ -109,6 +115,9 @@ export function capture(make) {
         return [make(), own.updates, own.nodes];
     } finally {
         mounting = outer;
+        const page = outer ?? open;
+        page?.loads.push(...own.loads);
+        page?.buttons.push(...own.buttons);
     }
 }
 export const joinLoad = (load) => mounting?.loads.push(load);
@@ -121,12 +130,15 @@ export const addLine = (node, line) => {
 export const lineOf = (node) => lineOfNode.get(node);
 /** The lines inside a row: its values, switches and picks. */
 export const linesIn = (node) =>
-    [node, ...node.querySelectorAll("*")].map(lineOf).flatMap((line) => (line ? [line, ...(line.extras ?? []).map(lineOf).filter(Boolean)] : []));
+    node.itsLines ? node.itsLines() : [node, ...node.querySelectorAll("*")].map(lineOf).flatMap((line) => (line ? [line, ...(line.extras ?? []).map(lineOf).filter(Boolean)] : []));
 
 // VanJS passes a change on to what depends on it a moment later, twice removed at most.
 const settled = async () => {
     for (let i = 0; i < 3; i++) await new Promise((done) => setTimeout(done));
 };
+
+/** After a press that may only have changed what the page looks at. */
+export const redrawSoon = () => settled().then(changed);
 
 /* One thing at a time: a page reads and writes the draft in many small steps, and two at once would mix. */
 let last = Promise.resolve();
@@ -139,6 +151,7 @@ const inTurn = (task) => {
 const loadPage = async (page) => {
     mounting = page;
     page.stale = false;
+    readGap();
     try {
         await asCharacter(page.who, async () => {
             for (const load of page.loads) await load.again();
@@ -161,7 +174,9 @@ function nameLines(page) {
         const count = (seen.get(name) ?? 0) + 1;
         seen.set(name, count);
         Object.assign(line, { page: page.id, key: `${page.id}|${name}${count > 1 ? `|${count}` : ""}` });
-        if (!("base" in line)) line.base = line.now();
+        // Rows a page makes again (another item in the slot) keep what the save holds.
+        if (!("base" in line)) line.base = page.bases.has(line.key) ? page.bases.get(line.key) : line.now();
+        page.bases.set(line.key, line.base);
         page.lines.push(line);
     };
     for (const node of page.el.querySelectorAll("*")) {
@@ -182,7 +197,7 @@ const mount = (id) =>
         const who = Number(id.split("#")[1] ?? state.who);
         if (!entry || who >= save.names.length) return undefined;
         const { component } = (await import(entry.file)).default;
-        const page = { id, entry, who, loads: [], updates: [], lines: [], buttons: [], error: undefined };
+        const page = { id, entry, who, bases: new Map(), loads: [], updates: [], lines: [], buttons: [], error: undefined };
         // First as the save has it, so every line knows what it was; then with the changes on top.
         page.asksWho = await asCharacter(who, () =>
             withoutChanges(async () => {
@@ -324,6 +339,9 @@ export async function untilDone(start) {
     if (wrong) throw wrong;
 }
 
+// "Built here now. Refresh.": another change moved it under the page. There is no Refresh here, so the page reads again.
+const REFRESH = / Refresh\.$/;
+
 /**
  * Gives each line a value (`to`, or a function of the line). `bulk` ({ id, one, many }) names the one press that set
  * many. Back at what the save holds, everything the line wrote goes back with it (a stamp's max level).
@@ -364,13 +382,15 @@ export const set = (lines, to, bulk) =>
             // Back to what the save holds goes back exactly, even where the page rounds what it writes (85.4 fish).
             else if (isChanged(line) && !back) markLine(line, paths, bulk);
             else {
-                putBackPaths(all.filter((path) => !isShared(path)));
+                // What another line wrote there too stays its change (a level's EXP, set by itself).
                 delete marks[line.key];
+                const theirs = new Set(Object.values(marks).flatMap((mark) => mark.paths));
+                putBackPaths(all.filter((path) => !isShared(path) && !theirs.has(path)));
                 wentBack = true;
             }
         }
         staleOthers(new Set(wrote.map(([line]) => line.page)));
-        if (wentBack) return finish().then(() => refused);
+        if (wentBack || REFRESH.test(refused)) return finish().then(() => refused?.replace(REFRESH, ""));
         keepDraft();
         changed();
         return refused;
@@ -451,6 +471,7 @@ export const press = (button, { bulk, other }, task) =>
             }
         }
         staleOthers(new Set(pressed.map(([page]) => page.id)));
+        if (REFRESH.test(refused)) return finish().then(() => refused.replace(REFRESH, ""));
         tidyMarks();
         keepDraft();
         changed();

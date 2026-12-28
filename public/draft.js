@@ -126,9 +126,17 @@ function find({ all, character }) {
     return undefined;
 }
 
+// The most the save can take where the game has no max: more ends as Infinity in it. The pages refuse it as it is typed
+// (accountShared.js GODS_LIMIT and ORION_LIMIT, 1-orion.js, 2-meals.js); a draft kept from before they did may hold it.
+const MOST = [
+    [/^Divinity\[25\]$/, 1000],
+    [/^OptLacc\[258\]$/, 300],
+    [/^OptLacc\[(25[4-7]|259|26[0-24])\]$/, 1e15],
+    [/^Meals\[0\]\[\d+\]$/, 300],
+];
 /**
  * Starts over on a save just read. Changes kept from before go on top of it; the ones it already holds drop out. Gives
- * the places of the ones it had to leave out because they could cost gems the player paid for.
+ * the places of the ones it had to leave out: they could cost gems the player paid for, or are over what the save can take.
  */
 export function openDraft(read, kept = {}) {
     const left = [];
@@ -156,6 +164,11 @@ export function openDraft(read, kept = {}) {
         const holder = at(original(key), way.slice(0, -1));
         // Its place is gone: the game rebuilt that part since.
         if (now === undefined && !(from === undefined && holder && typeof holder === "object")) continue;
+        // One the save holds above it already may still come down.
+        if (!raw && MOST.some(([place, most]) => place.test(path) && Number(to) > most) && !(Number(to) < Number(now))) {
+            left.push(path);
+            continue;
+        }
         // What was added to and taken off a list of names, not the whole list: the game may have changed it since.
         const merge = (was, wanted, held) =>
             [...new Set([...held, ...wanted.filter((name) => !was.includes(name))])].filter(
@@ -199,6 +212,11 @@ export const names = () => save.names;
 /** The account's pets, by number: their level (1 is the second, better bonus). Kept by the server, not the save. */
 export const pets = () => save.pets ?? {};
 
+/** Said when a page needs a part the save doesn't have: it is from before that part, or never opened since. */
+export const NOT_YET = "Not in your save yet. Open Idleon once, then try again.";
+let gap = false;
+/** Whether something read since the last time asked wasn't in the save. */
+export const readGap = () => [gap, (gap = false)][0];
 export function readValue(path) {
     const asked = resolve(path);
     const place = find(asked);
@@ -214,6 +232,7 @@ export function readValue(path) {
         const held = structuredClone(at(valueOf(keyOf(key, asked.character)), way));
         if (held !== undefined) holder[inside.at(-1)] = held;
     }
+    gap ||= value === undefined;
     if (value === undefined && !place) throw new Error(`The editor doesn't know "${path}" yet.`);
     return value;
 }
@@ -234,7 +253,7 @@ export function writeValue(path, value) {
         throw new Error(
             /_\d+$/.test(key)
                 ? `Not in your save yet. Play ${save.names[Number(key.split("_").pop())]} once, then try again.`
-                : "Not in your save yet. Open Idleon once, then try again.",
+                : NOT_YET,
         );
     if (typeof value === "number" && !Number.isFinite(value)) throw new Error("That isn't a number.");
     if (typeof from === "string" && typeof value === "number") value = String(value);
@@ -378,6 +397,8 @@ export const boughtPack = (code) => /^b[aiou]n_\w$/.test(code) && Number(plain(s
 const AMOUNTS = /^(ItemQTY_\d+|ChestQuantity|EquipQTY_\d+)$/;
 // Lists the game keeps gaps in: Holes[9] holds its later slots empty until their features open.
 const GAPS = new Set(["Holes"]);
+// Lists longer than what the game keeps in them, by place, with the length that counts: the 4 liquids.
+const USED = new Map([["CauldronInfo[6]", 4]]);
 const valueIn = (raw) => (isJson(raw) ? JSON.parse(raw.stringValue) : plain(raw));
 /** Each broken place in one key's value, with what a player is told about it. */
 function problemsIn(key, value) {
@@ -395,7 +416,7 @@ function problemsIn(key, value) {
             const filled = node.filter((entry) => entry !== null && entry !== undefined);
             const numbers = filled.every((entry) => typeof entry === "number");
             if (filled.length < node.length && filled.length && (Array.isArray(filled[0]) || !GAPS.has(key)) && (numbers || filled.every(Array.isArray)))
-                node.forEach((entry, i) => entry ?? add(`${path}[${i}]`, "A list has an empty place."));
+                node.slice(0, USED.get(path)).forEach((entry, i) => entry ?? add(`${path}[${i}]`, "A list has an empty place."));
         }
         for (const [step, entry] of Object.entries(node)) walk(entry, `${path}[${step}]`);
     };

@@ -18,3 +18,6 @@ export const startChange = async (paths) => ({ entries: paths.map((path) => ({ p
 export const finishChange = async () => {};
 export const currentPlace = () => null;
 export const reloadPlace = van.state(null);
+export const keepUnsure = () => {};
+export const placeMadeOn = () => null;
+export const labelOf = (button) => button?.textContent ?? "";

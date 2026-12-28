@@ -58,19 +58,20 @@ export function toIndexedArray(raw) {
 
 /**
  * Bring an element the menu search landed on into view and flash it once (`.search-found`).
- * `find` returns the element or null; it is retried while the page is still rendering it (about 2 s at most).
+ * `find` returns the element or null; it is retried while the page is still rendering it (about 2 s at most). Whoever
+ * moved the focus on meanwhile keeps it.
  * @param {() => Element|null} find
  * @param {boolean} [focus] - also focus it (a button or field), or the first field inside it
  */
-export function revealFound(find, focus = false, tries = 40) {
+export function revealFound(find, focus = false, tries = 40, from = document.activeElement) {
     // Always wait a beat first: the page switch and the row's category render on VanJS's next update.
     setTimeout(() => {
         const el = find();
         if (!el || !el.offsetParent) {
-            if (tries > 0) revealFound(find, focus, tries - 1);
+            if (tries > 0) revealFound(find, focus, tries - 1, from);
             return;
         }
-        showFound(el, focus);
+        showFound(el, focus && document.activeElement === from);
     }, 50);
 }
 
@@ -80,44 +81,17 @@ function showFound(el, focus) {
     void el.offsetWidth; // restart the flash when the same row is found twice
     el.classList.add("search-found");
     el.addEventListener("animationend", () => el.classList.remove("search-found"), { once: true });
+    el.dispatchEvent(new Event("searchfound"));
     const fields = el.matches("button, input, select") ? [el] : el.querySelectorAll("input, select, textarea, button");
-    if (focus) [...fields].find((field) => field.offsetParent)?.focus();
-}
-
-/**
- * Get the config path parts for a cheat value.
- * Maps cheat command like "w1 owl" to path parts ["w1", "owl"].
- * @param {string} cheatValue - e.g., "w1 owl"
- * @returns {string[]|null} - Path parts or null if cheat doesn't map to config
- */
-export function getCheatConfigPath(cheatValue) {
-    if (!cheatValue) return null;
-
-    const parts = cheatValue.split(" ");
-    if (parts.length === 0) return null;
-
-    return parts;
-}
-
-/**
- * Check if a config path exists in cheatConfig.
- * @param {string[]} pathParts - Path parts like ["w1", "owl"]
- * @param {object} cheatConfig - The cheatConfig object
- * @returns {boolean}
- */
-export function configPathExists(pathParts, cheatConfig) {
-    if (!pathParts || !cheatConfig) return false;
-
-    let current = cheatConfig;
-    for (const part of pathParts) {
-        if (current === null || current === undefined) return false;
-        if (typeof current !== "object") return false;
-        if (!(part in current)) return false;
-        current = current[part];
-    }
-
-    // Path exists if we reached a value (could be object, boolean, function, etc.)
-    return current !== undefined;
+    // Not a Reset that is out of reach until there is something to reset. What was found itself always takes it: one of
+    // a grid's slots, of which Tab reaches only one.
+    const field = focus && [...fields].find((node) => node.offsetParent && (node === el || node.tabIndex !== -1));
+    if (!field) return;
+    field.focus();
+    // The Enter that picked it may still be held: its repeats must not press the button it found.
+    const held = (e) => e.repeat && e.preventDefault();
+    field.addEventListener("keydown", held);
+    document.addEventListener("keyup", () => field.removeEventListener("keydown", held), { once: true });
 }
 
 /**
@@ -161,3 +135,83 @@ export function copyToClipboard(text) {
         return false;
     }
 }
+
+const kept = new Map(); // job -> its canvas, for the pictures painted in one go
+/**
+ * An empty canvas for a picture that is read back (getImageData, toDataURL) or drawn on one that is. Not to be resized.
+ *
+ * The Steam game's Chromium 87 keeps a canvas on the graphics card, whatever `willReadFrequently` says, until it is read
+ * the first time; from then on, at that size, it stays off it. A read from the card makes the menu wait, and when it
+ * fails the browser says nothing and hands over whatever was in that memory: a picture of noise (2026-12-27). So it is
+ * read once here, while there is nothing on it.
+ *
+ * @param {number} width
+ * @param {number} height
+ * @param {string} [job] - the same canvas for pictures of this job and size painted in one go, as the first read takes
+ *   more than half a millisecond: done with before the job's next one. Without it, a canvas of its own.
+ */
+export const readCanvas = (width, height, job) => {
+    let canvas = kept.get(job);
+    if (canvas?.width !== width || canvas.height !== height) {
+        canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, 1, 1);
+        // Not kept for longer: once the graphics card starts anew, a canvas from before draws nothing anymore.
+        if (job && !kept.size) setTimeout(() => kept.clear());
+        if (job) kept.set(job, canvas);
+    }
+    canvas.width = width; // empties it
+    return canvas;
+};
+
+/**
+ * A part of a picture, from `x`, `y`, grown with no smoothing by the smallest whole step that reaches `outWidth` x
+ * `outHeight`.
+ */
+const grownPart = (source, x, y, width, height, outWidth, outHeight) => {
+    const step = Math.max(1, Math.ceil(Math.max(outWidth / width, outHeight / height)));
+    const grown = readCanvas(width * step, height * step, "grown");
+    const grow = grown.getContext("2d");
+    grow.imageSmoothingEnabled = false;
+    grow.drawImage(source, x, y, width, height, 0, 0, grown.width, grown.height);
+    return grown;
+};
+
+/**
+ * One frame of a picture (frame `index` of a strip of `width`-wide frames) drawn at the canvas's size: grown by the
+ * smallest whole step that reaches it with no smoothing, then shrunk smoothly to the exact size, so the pixels stay
+ * crisp at any size. The pets and cards pages draw the game's pictures with it.
+ */
+export const paintFrame = (canvas, source, index, width, height) => {
+    const grown = grownPart(source, index * width, 0, width, height, canvas.width, canvas.height);
+    const pen = canvas.getContext("2d");
+    pen.imageSmoothingEnabled = true;
+    pen.imageSmoothingQuality = "high";
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(grown, 0, 0, canvas.width, canvas.height);
+};
+
+/**
+ * Put a read of the game in a state, only when it differs from what the state holds: a page that reads again every few
+ * seconds gets new objects with the same content each time, and VanJS would draw every row again for them.
+ */
+export const setIfChanged = (state, next) => {
+    if (JSON.stringify(state.rawVal) !== JSON.stringify(next)) state.val = next;
+};
+
+/**
+ * Parts of pictures (from `x`, `y` of their source) drawn as paintFrame draws a frame, each as a PNG data URL.
+ *
+ * @param {Array<{ source: CanvasImageSource, x: number, y: number, width: number, height: number, outWidth: number, outHeight: number }>} pictures
+ * @returns {string[]}
+ */
+export const paintUrls = (pictures) =>
+    pictures.map(({ source, x, y, width, height, outWidth, outHeight }) => {
+        const out = readCanvas(outWidth, outHeight, "out");
+        const pen = out.getContext("2d");
+        pen.imageSmoothingEnabled = true;
+        pen.imageSmoothingQuality = "high";
+        pen.drawImage(grownPart(source, x, y, width, height, outWidth, outHeight), 0, 0, outWidth, outHeight);
+        return out.toDataURL("image/png");
+    });

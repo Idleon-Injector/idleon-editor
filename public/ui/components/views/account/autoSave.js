@@ -48,3 +48,8 @@ export const useAutoSave = ({ prepare, capture = null, revert = null }) => {
         undo: { offer: van.state(null), washed: van.state(false), refused: van.state(false), reason: van.state(""), run() {}, hold() {} },
     };
 };
+export const ANSWER_AFTER = 0;
+export const SUCCESS_MS = 0;
+export const ignoreHeldKey = (event) => event.key === "Enter" && event.repeat && event.preventDefault();
+export const isMaybeSaved = () => false;
+export const isMaybeUndone = () => false;
