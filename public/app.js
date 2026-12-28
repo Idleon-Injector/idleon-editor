@@ -63,12 +63,13 @@ const quiet = (art, ...said) =>
     h("div.quiet", {}, h("div.quiet__art", {}, art), h("div.quiet__in", { role: "status" }, said));
 const brand = () =>
     h("div.brand", {}, icon("mark"), h("span.brand__words", {}, h("b", {}, "IDLEON"), h("span", {}, "EDITOR")));
-/* The injector's Discord, its mark alone, as on the injector's footer. */
-const discord = () =>
-    h("a.discord", { href: "https://discord.gg/ySH2Rfk7SN", target: "_blank", rel: "noopener", "aria-label": "Discord", title: "Discord" }, icon("discord"));
-/* Beside it where there is room: this site's own code. */
+/* The injector's Discord and this site's own code: their marks alone, with their names at the bottom left of a wide screen,
+   as in the injector's menu. */
+const outsideLink = (name, mark, href) =>
+    h("a.discord", { href, target: "_blank", rel: "noopener", "aria-label": name, title: name }, icon(mark), h("span.discord__name", {}, name));
+const discord = () => outsideLink("Discord", "discord", "https://discord.gg/ySH2Rfk7SN");
 const outside = () =>
-    h("div.bar__end", {}, discord(), h("a.discord", { href: "https://github.com/Idleon-Injector/idleon-editor", target: "_blank", rel: "noopener", "aria-label": "The code on GitHub", title: "The code on GitHub" }, icon("github")));
+    h("div.outside", {}, discord(), outsideLink("GitHub", "github", "https://github.com/Idleon-Injector/idleon-editor"));
 
 /* A page's top: its way back wears its world's code, as the injector's sidebar does. */
 function pageTop(page) {
@@ -274,6 +275,7 @@ function drawPlaces() {
             ];
         }),
         h("div.places__foot", {}, place("Backups", "backups"), place("What's new", "news"), line("button.entry", "Log out", leave)),
+        outside(),
     );
 }
 const leave = () => {
