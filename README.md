@@ -2,7 +2,7 @@
 
 Edit your Legends of Idleon save from your phone. Not made by or connected to the game's developer.
 
-Everything runs in your browser: your login and your save go between your phone and the game's own servers, and are never sent to us.
+Everything runs in your browser: your login and your save go between your phone and the game's own servers. Only an Apple login passes through this site's own relay (`worker.js`), which keeps nothing.
 
 **Status:** being built. It opens any account.
 
